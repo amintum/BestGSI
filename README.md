@@ -13,6 +13,7 @@ This project is based on **RestlessOS** by Christopher A. Williamson [`cawilliam
 > Everyone is welcome to contribute, even if you're new to coding ; bring your creativity and ideas to us.
 >
 > **[Open an issue](https://github.com/amintum/BestGSI/issues/new)** telling us what you can help with or what you'd like to improve/fix.
+> 
 ><sub>You will always get credit and mention on the main page and releases.</sub>
 
 **Scroll Down for Preview/ScreenShots** 
