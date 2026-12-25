@@ -1,0 +1,113 @@
+From aa1aee395abcc7fe6a2dc5aeee9338e9c702463c Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 01:29:25 +0500
+Subject: [PATCH] SystemUI: force static expanded QS and drop media slot
+
+---
+ .../qs/composefragment/QSFragmentCompose.kt   | 42 +------------------
+ .../viewmodel/QSFragmentComposeViewModel.kt   | 28 +------------
+ 2 files changed, 4 insertions(+), 66 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+index 5e055ed41..69b13863d 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+@@ -746,31 +746,7 @@ constructor(
+                             listening = isListening,
+                         )
+                     }
+-                val Media =
+-                    @Composable {
+-                        if (viewModel.qqsMediaVisible) {
+-                            MediaObject(
+-                                // In order to have stable constraints passed to the AndroidView
+-                                // during expansion (available height changing due to squishiness),
+-                                // We always allow the media here to be as tall as it wants.
+-                                // (b/383085298)
+-                                modifier = Modifier.requiredHeightIn(max = Dp.Infinity),
+-                                mediaHost = viewModel.qqsMediaHost,
+-                                mediaPresentationStyle =
+-                                    if (viewModel.qqsMediaInRow) {
+-                                        MediaPresentationStyle.Compressed
+-                                    } else {
+-                                        MediaPresentationStyle.Default
+-                                    },
+-                                onSwipeToDismiss = viewModel::onMediaSwipeToDismiss,
+-                                mediaViewModelFactory = viewModel.mediaViewModelFactory,
+-                                behavior = viewModel.qqsMediaUiBehavior,
+-                                visible = isListening,
+-                                location = Media.Location.SHADE,
+-                                expansion = { viewModel.expansionState.progress },
+-                            )
+-                        }
+-                    }
++                val Media: @Composable () -> Unit = {}
+ 
+                 val BrightnessSlider: @Composable () -> Unit = {
+                     Element(Elements.BrightnessSlider, modifier = modifier) {
+@@ -904,21 +880,7 @@ constructor(
+                                     )
+                                 }
+                             }
+-                        val Media =
+-                            @Composable {
+-                                if (viewModel.qsMediaVisible) {
+-                                    MediaObject(
+-                                        mediaHost = viewModel.qsMediaHost,
+-                                        mediaViewModelFactory = viewModel.mediaViewModelFactory,
+-                                        mediaPresentationStyle = MediaPresentationStyle.Default,
+-                                        onSwipeToDismiss = viewModel::onMediaSwipeToDismiss,
+-                                        behavior = viewModel.qsMediaUiBehavior,
+-                                        visible = isListening,
+-                                        location = Media.Location.QS,
+-                                        expansion = { viewModel.expansionState.progress },
+-                                    )
+-                                }
+-                            }
++                        val Media: @Composable () -> Unit = {}
+                         Box(
+                             modifier =
+                                 Modifier.fillMaxWidth()
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
+index 9eaf6d120..d392c4cd7 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
+@@ -235,33 +235,9 @@ constructor(
+ 
+     var isPanelExpanded by mutableStateOf(false)
+ 
+-    val expansionState by derivedStateOf {
+-        if (forceQs) {
+-            QSExpansionState(1f)
+-        } else {
+-            QSExpansionState(
+-                if (isStackScrollerOverscrolling) 0f
+-                else
+-                    qsExpansion.coerceIn(
+-                        // Only apply early expansion if we are not collapsing QQS, measured by
+-                        // panelExpansionFraction and squishinessFraction
+-                        minimumValue =
+-                            if (
+-                                isQsExpanded &&
+-                                    panelExpansionFraction >= 1f &&
+-                                    squishinessFraction >= 1f
+-                            ) {
+-                                EARLY_EXPANSION
+-                            } else {
+-                                0f
+-                            },
+-                        maximumValue = 1f,
+-                    )
+-            )
+-        }
+-    }
++    val expansionState by derivedStateOf { QSExpansionState(1f) }
+ 
+-    val isQsFullyExpanded by derivedStateOf { expansionState.progress >= 1f && isQsExpanded }
++    val isQsFullyExpanded by derivedStateOf { expansionState.progress >= 1f }
+ 
+     /**
+      * Accessibility action for collapsing/expanding QS. The provided runnable is responsible for
+-- 
+2.43.0
+
