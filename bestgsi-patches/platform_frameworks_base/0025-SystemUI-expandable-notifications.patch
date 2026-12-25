@@ -1,0 +1,246 @@
+From a842683dbd5fae77ffea406a6da0451f765d099d Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 09:15:14 +0500
+Subject: [PATCH] SystemUI: expandable notifications
+
+---
+ .../qs/composefragment/PanelNotifications.kt  | 160 ++++++++++++++++--
+ 1 file changed, 149 insertions(+), 11 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/PanelNotifications.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/PanelNotifications.kt
+index f86641f27..961e22ce3 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/PanelNotifications.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/PanelNotifications.kt
+@@ -17,10 +17,23 @@
+ package com.android.systemui.qs.composefragment
+ 
+ import android.app.Notification
++import android.app.PendingIntent
++import android.app.RemoteInput
++import android.content.Intent
++import android.os.Bundle
+ import android.os.UserHandle
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.FlowRow
++import androidx.compose.foundation.layout.ExperimentalLayoutApi
++import androidx.compose.foundation.text.BasicTextField
++import androidx.compose.ui.focus.onFocusChanged
++import androidx.compose.ui.graphics.SolidColor
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.font.FontFamily
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.fillMaxWidth
+@@ -46,6 +59,7 @@ import com.android.compose.theme.PanelDesign
+ import com.android.internal.statusbar.NotificationVisibility
+ import com.android.systemui.dagger.SysUISingleton
+ import com.android.systemui.plugins.ActivityStarter
++import com.android.systemui.statusbar.NotificationShadeWindowController
+ import com.android.systemui.statusbar.notification.collection.NotifCollection
+ import com.android.systemui.statusbar.notification.collection.NotifPipeline
+ import com.android.systemui.statusbar.notification.collection.notifcollection.DismissedByUserStats
+@@ -63,6 +77,15 @@ data class PanelNotif(
+     val title: String,
+     val text: String,
+     val clearable: Boolean,
++    val bigText: String = "",
++    val actions: List<PanelAction> = emptyList(),
++)
++
++/** An inline button from the notification. [remoteInput] is set for reply style actions. */
++data class PanelAction(
++    val title: String,
++    val intent: PendingIntent?,
++    val remoteInput: RemoteInput?,
+ )
+ 
+ /** Feeds and controls the notification list drawn inside the QS panel. */
+@@ -75,6 +98,7 @@ constructor(
+     private val collection: NotifCollection,
+     private val visibility: NotificationVisibilityProvider,
+     private val activityStarter: ActivityStarter,
++    private val shadeWindow: NotificationShadeWindowController,
+ ) {
+     val models = interactor.topLevelRepresentativeNotifications
+ 
+@@ -87,9 +111,45 @@ constructor(
+                     ?: extras?.getCharSequence(Notification.EXTRA_BIG_TEXT))
+                 ?.toString()
+                 .orEmpty()
+-        return PanelNotif(m.key, m.appName, title, text, entry?.sbn?.isClearable ?: true)
++        val big = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
++        val lines =
++            extras
++                ?.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
++                ?.joinToString("\n")
++                .orEmpty()
++        val full = listOf(big, lines).firstOrNull { it.isNotEmpty() } ?: ""
++        val actions =
++            entry?.sbn?.notification?.actions?.map { a ->
++                PanelAction(a.title?.toString().orEmpty(), a.actionIntent, a.remoteInputs?.firstOrNull())
++            } ?: emptyList()
++        return PanelNotif(m.key, m.appName, title, text, entry?.sbn?.isClearable ?: true, full, actions)
++    }
++
++    /** Runs a normal action button. */
++    fun runAction(a: PanelAction) {
++        val pi = a.intent ?: return
++        if (pi.isActivity) {
++            activityStarter.startPendingIntentDismissingKeyguard(pi)
++        } else {
++            pi.send()
++        }
++    }
++
++    /** Sends a typed reply through the action's remote input. */
++    fun sendReply(context: android.content.Context, a: PanelAction, reply: String) {
++        val ri = a.remoteInput ?: return
++        val pi = a.intent ?: return
++        val intent = Intent()
++        val results = Bundle()
++        results.putCharSequence(ri.resultKey, reply)
++        RemoteInput.addResultsToIntent(arrayOf(ri), intent, results)
++        RemoteInput.setResultsSource(intent, RemoteInput.SOURCE_FREE_FORM_INPUT)
++        pi.send(context, 0, intent)
+     }
+ 
++    /** The shade window must be focusable for the keyboard to appear in the reply box. */
++    fun setTyping(typing: Boolean) = shadeWindow.setNotificationShadeFocusable(typing)
++
+     fun dismiss(key: String) {
+         val entry = pipeline.getEntry(key) ?: return
+         collection.dismissNotification(
+@@ -161,38 +221,116 @@ fun PanelNotificationsSection(controller: PanelNotificationsController) {
+                     backgroundContent = {},
+                     modifier = Modifier.padding(vertical = 4.dp),
+                 ) {
++                    var expanded by remember(m.key) { mutableStateOf(false) }
++                    val canExpand =
++                        row.actions.isNotEmpty() ||
++                            (row.bigText.isNotEmpty() && row.bigText != row.text) ||
++                            row.text.length > 60
+                     Column(
+                         Modifier.fillMaxWidth()
+                             .background(PanelDesign.card)
+                             .clickable { controller.open(m) }
+                             .padding(12.dp)
+                     ) {
+-                        Text(
+-                            text = row.app,
+-                            color = PanelDesign.muted,
+-                            fontSize = 11.sp,
+-                            maxLines = 1,
+-                        )
++                        Row(verticalAlignment = Alignment.CenterVertically) {
++                            Text(
++                                text = row.app,
++                                color = PanelDesign.muted,
++                                fontSize = 11.sp,
++                                maxLines = 1,
++                                modifier = Modifier.weight(1f),
++                            )
++                            if (canExpand) {
++                                Text(
++                                    text = if (expanded) "\u25B4" else "\u25BE",
++                                    color = PanelDesign.accent,
++                                    fontSize = 16.sp,
++                                    modifier =
++                                        Modifier.clickable { expanded = !expanded }
++                                            .padding(horizontal = 12.dp, vertical = 4.dp),
++                                )
++                            }
++                        }
+                         if (row.title.isNotEmpty()) {
+                             Text(
+                                 text = row.title,
+                                 color = PanelDesign.text,
+                                 fontSize = 14.sp,
+-                                maxLines = 1,
++                                maxLines = if (expanded) Int.MAX_VALUE else 1,
+                                 overflow = TextOverflow.Ellipsis,
+                             )
+                         }
+-                        if (row.text.isNotEmpty()) {
++                        val shown =
++                            if (expanded && row.bigText.isNotEmpty()) row.bigText else row.text
++                        if (shown.isNotEmpty()) {
+                             Text(
+-                                text = row.text,
++                                text = shown,
+                                 color = PanelDesign.muted,
+                                 fontSize = 12.sp,
+-                                maxLines = 2,
++                                maxLines = if (expanded) Int.MAX_VALUE else 2,
+                                 overflow = TextOverflow.Ellipsis,
+                             )
+                         }
++                        if (expanded && row.actions.isNotEmpty()) {
++                            PanelActionRow(controller, row.actions)
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
++
++@OptIn(ExperimentalLayoutApi::class)
++@Composable
++private fun PanelActionRow(controller: PanelNotificationsController, actions: List<PanelAction>) {
++    val context = LocalContext.current
++    var replyFor by remember { mutableStateOf<PanelAction?>(null) }
++    var reply by remember { mutableStateOf("") }
++    FlowRow(
++        Modifier.fillMaxWidth().padding(top = 8.dp),
++        horizontalArrangement = Arrangement.spacedBy(8.dp),
++    ) {
++        actions.forEach { a ->
++            TextButton(
++                onClick = {
++                    if (a.remoteInput != null) replyFor = if (replyFor == a) null else a
++                    else controller.runAction(a)
++                }
++            ) {
++                Text(text = a.title, color = PanelDesign.accent, fontSize = 12.sp)
++            }
++        }
++    }
++    replyFor?.let { a ->
++        Row(
++            Modifier.fillMaxWidth().background(PanelDesign.background).padding(8.dp),
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            BasicTextField(
++                value = reply,
++                onValueChange = { reply = it },
++                textStyle =
++                    TextStyle(
++                        color = PanelDesign.text,
++                        fontSize = 13.sp,
++                        fontFamily = FontFamily.Monospace,
++                    ),
++                cursorBrush = SolidColor(PanelDesign.accent),
++                modifier =
++                    Modifier.weight(1f).onFocusChanged { controller.setTyping(it.isFocused) },
++            )
++            TextButton(
++                onClick = {
++                    if (reply.isNotBlank()) {
++                        controller.sendReply(context, a, reply)
++                        reply = ""
++                        replyFor = null
++                        controller.setTyping(false)
+                     }
+                 }
++            ) {
++                Text(text = "Send", color = PanelDesign.accent, fontSize = 12.sp)
+             }
+         }
+     }
+-- 
+2.43.0
+
