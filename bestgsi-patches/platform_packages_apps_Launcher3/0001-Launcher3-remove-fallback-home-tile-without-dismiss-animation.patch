@@ -1,0 +1,57 @@
+From b81f1dd623e6ba28e94d17bfa450c2ebb70988ea Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 22:36:01 +0500
+Subject: [PATCH] Launcher3: remove fallback home tile without dismiss
+ animation
+
+Fallback recents adds an invisible tile for the home task while swiping up
+from a third-party launcher. On gesture end it animated that tile with the
+task dismiss spring, which fired a SWIPE_THRESHOLD_INDICATOR haptic and
+delayed the reflow of the real task cards, causing double vibration and a
+two-step overview animation.
+
+The tile is invisible, so remove it immediately without the dismiss spring
+and haptic, and clear the current task when no spring is played.
+---
+ .../quickstep/fallback/FallbackRecentsView.java       |  2 ++
+ .../android/quickstep/views/RecentsDismissUtils.kt    | 11 +++++++++++
+ 2 files changed, 13 insertions(+)
+
+diff --git a/quickstep/src/com/android/quickstep/fallback/FallbackRecentsView.java b/quickstep/src/com/android/quickstep/fallback/FallbackRecentsView.java
+index 509e2f0..3d848c6 100644
+--- a/quickstep/src/com/android/quickstep/fallback/FallbackRecentsView.java
++++ b/quickstep/src/com/android/quickstep/fallback/FallbackRecentsView.java
+@@ -134,6 +134,8 @@ public abstract class FallbackRecentsView<CONTAINER_TYPE extends Context & Recen
+                         return Unit.INSTANCE;
+                     });
+                     mDismissUtils.play(animatorSet, dismissSpringSet);
++                } else {
++                    setCurrentTask(-1);
+                 }
+             }
+         }
+diff --git a/quickstep/src/com/android/quickstep/views/RecentsDismissUtils.kt b/quickstep/src/com/android/quickstep/views/RecentsDismissUtils.kt
+index 266cdcc..24807d3 100644
+--- a/quickstep/src/com/android/quickstep/views/RecentsDismissUtils.kt
++++ b/quickstep/src/com/android/quickstep/views/RecentsDismissUtils.kt
+@@ -123,6 +123,17 @@ constructor(
+         isSplitSelection: Boolean,
+     ): SpringSet? {
+         val isDismissingHomeTask = recentsView.homeTaskView === dismissedTaskView
++        if (isDismissingHomeTask && isDismissing && !isSplitSelection) {
++            // The fallback home tile is invisible, so skip its dismiss spring and haptic.
++            onEndSnappingAndRelayout(
++                dismissedTaskView,
++                shouldRemoveTaskView,
++                isSplitSelection,
++                getGridEndData(dismissedTaskView, isDismissingHomeTask = true),
++                isDismissingHomeTask = true,
++            )
++            return null
++        }
+         val gridEndData = getGridEndData(dismissedTaskView, isDismissingHomeTask)
+         val dismissedTaskSecondaryDimension =
+             if (dismissedTaskView == null)
+-- 
+2.43.0
+
