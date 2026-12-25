@@ -1,0 +1,347 @@
+From e71d7432339c3e134f80f31d4bf8a14a2f9d6a8b Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 00:32:54 +0500
+Subject: [PATCH] SystemUI: restyle shade header to design
+
+---
+ .../res/layout/combined_qs_header.xml         |  5 +-
+ packages/SystemUI/res/values/colors.xml       |  6 ++
+ packages/SystemUI/res/values/dimens.xml       |  4 +-
+ packages/SystemUI/res/values/styles.xml       | 11 ++-
+ packages/SystemUI/res/xml/qs_header.xml       |  4 +-
+ .../systemui/shade/ShadeHeaderController.kt   | 70 +++++++++++++++----
+ .../battery/shared/ui/BatteryColors.kt        |  6 +-
+ .../ui/composable/BatteryWithPercent.kt       |  4 +-
+ 8 files changed, 85 insertions(+), 25 deletions(-)
+
+diff --git a/packages/SystemUI/res/layout/combined_qs_header.xml b/packages/SystemUI/res/layout/combined_qs_header.xml
+index cd3787e59..ee4b4e617 100644
+--- a/packages/SystemUI/res/layout/combined_qs_header.xml
++++ b/packages/SystemUI/res/layout/combined_qs_header.xml
+@@ -30,6 +30,7 @@ frame when animating QS <-> QQS transition
+     android:focusable="true"
+     android:paddingLeft="@dimen/qs_panel_padding"
+     android:paddingRight="@dimen/qs_panel_padding"
++    android:background="@color/qs_panel_background"
+     android:visibility="gone"
+     android:theme="@style/Theme.SystemUI.QuickSettings.Header"
+     app:layoutDescription="@xml/combined_qs_header_scene">
+@@ -98,9 +99,9 @@ frame when animating QS <-> QQS transition
+         android:layout_height="0dp"
+         android:layout_gravity="start|center_vertical"
+         android:gravity="center_vertical"
+-        android:singleLine="true"
++        android:maxLines="2"
+         android:textDirection="locale"
+-        android:textAppearance="@style/TextAppearance.QS.Status"
++        android:textAppearance="@style/TextAppearance.QS.Status.Date"
+         app:longDatePattern="@string/abbrev_wday_month_day_no_year_alarm"
+         app:shortDatePattern="@string/abbrev_month_day_no_year"
+     />
+diff --git a/packages/SystemUI/res/values/colors.xml b/packages/SystemUI/res/values/colors.xml
+index aeab65aad..756308690 100644
+--- a/packages/SystemUI/res/values/colors.xml
++++ b/packages/SystemUI/res/values/colors.xml
+@@ -28,6 +28,12 @@
+     <color name="shade_header_text_color">#FF000000</color>
+     <!-- The main BG tint for shade header items -->
+     <color name="shade_header_text_color_bg">#FFFFFFFF</color>
++    <!-- Unified panel design colours (mirror PanelDesign in PanelTheme.kt) -->
++    <color name="qs_panel_background">#FF1A1B26</color>
++    <color name="qs_panel_text">#FFA9B1D6</color>
++    <color name="qs_panel_muted">#FF565F89</color>
++    <color name="qs_panel_accent">#FF7AA2F7</color>
++    <color name="qs_panel_charging">#FF9ECE6A</color>
+     <color name="qs_tile_disabled_color">#9E9E9E</color> <!-- 38% black -->
+     <color name="status_bar_icons_hover_color_light">#38FFFFFF</color> <!-- 22% white -->
+     <color name="status_bar_icons_hover_color_dark">#38000000</color> <!-- 22% black -->
+diff --git a/packages/SystemUI/res/values/dimens.xml b/packages/SystemUI/res/values/dimens.xml
+index 937b1a03c..3d0dacc38 100644
+--- a/packages/SystemUI/res/values/dimens.xml
++++ b/packages/SystemUI/res/values/dimens.xml
+@@ -711,7 +711,7 @@
+     <dimen name="brightness_dialog_margin_top">0dp</dimen>
+     <dimen name="qqs_layout_margin_top">16dp</dimen>
+     <dimen name="qqs_layout_padding_bottom">24dp</dimen>
+-    <item name="qqs_expand_clock_scale" format="float" type="dimen">2.57</item>
++    <item name="qqs_expand_clock_scale" format="float" type="dimen">1.0</item>
+ 
+     <!-- Most of the time it should be the same as notification_side_paddings as it's vertically
+          aligned with notifications. The exception is split shade when this value becomes
+@@ -731,7 +731,7 @@
+     -->
+     <dimen name="qs_page_indicator_dot_width">6.4dp</dimen>
+     <dimen name="qs_tile_text_size">14sp</dimen>
+-    <dimen name="qs_panel_padding">16dp</dimen>
++    <dimen name="qs_panel_padding">14dp</dimen>
+     <dimen name="qs_panel_padding_top">80dp</dimen>
+ 
+     <!-- Size is in sp because the icon is inlined in text -->
+diff --git a/packages/SystemUI/res/values/styles.xml b/packages/SystemUI/res/values/styles.xml
+index cd3198c8e..cd344133a 100644
+--- a/packages/SystemUI/res/values/styles.xml
++++ b/packages/SystemUI/res/values/styles.xml
+@@ -169,7 +169,16 @@
+     </style>
+ 
+     <style name="TextAppearance.QS.Status.Clock">
+-        <item name="android:fontFamily">variable-display-small-emphasized</item>
++        <item name="android:fontFamily">monospace</item>
++        <item name="android:textColor">@color/qs_panel_text</item>
++        <item name="android:textSize">32sp</item>
++        <item name="android:textStyle">bold</item>
++    </style>
++
++    <style name="TextAppearance.QS.Status.Date">
++        <item name="android:fontFamily">monospace</item>
++        <item name="android:textColor">@color/qs_panel_muted</item>
++        <item name="android:textSize">@dimen/status_bar_shade_header_text_size_sp</item>
+     </style>
+ 
+     <style name="TextAppearance.DeviceManagementDialog.Title" parent="@android:style/TextAppearance.DeviceDefault.DialogWindowTitle"/>
+diff --git a/packages/SystemUI/res/xml/qs_header.xml b/packages/SystemUI/res/xml/qs_header.xml
+index f47327c85..804b4a99b 100644
+--- a/packages/SystemUI/res/xml/qs_header.xml
++++ b/packages/SystemUI/res/xml/qs_header.xml
+@@ -37,7 +37,7 @@
+         android:id="@+id/clock">
+         <Layout
+             android:layout_width="wrap_content"
+-            android:layout_height="@dimen/large_screen_shade_header_min_height"
++            android:layout_height="wrap_content"
+             app:layout_constraintStart_toStartOf="parent"
+             app:layout_constraintTop_toBottomOf="@id/privacy_container"
+             app:layout_constraintBottom_toBottomOf="@id/carrier_group"
+@@ -52,7 +52,7 @@
+         android:id="@+id/date">
+         <Layout
+             android:layout_width="wrap_content"
+-            android:layout_height="@dimen/new_qs_header_non_clickable_element_height"
++            android:layout_height="wrap_content"
+             app:layout_constraintStart_toStartOf="parent"
+             app:layout_constraintBottom_toBottomOf="parent"
+             app:layout_constraintTop_toBottomOf="@id/carrier_group"
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/ShadeHeaderController.kt b/packages/SystemUI/src/com/android/systemui/shade/ShadeHeaderController.kt
+index 793f2fcb3..384aa6f78 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/ShadeHeaderController.kt
++++ b/packages/SystemUI/src/com/android/systemui/shade/ShadeHeaderController.kt
+@@ -30,10 +30,14 @@ import android.os.SystemProperties
+ import android.os.Trace
+ import android.os.Trace.TRACE_TAG_APP
+ import android.provider.AlarmClock
++import android.provider.Settings
+ import android.view.DisplayCutout
++import android.view.Gravity
+ import android.view.View
+ import android.view.ViewGroup
+ import android.view.WindowInsets
++import android.widget.ImageView
++import android.widget.LinearLayout
+ import android.widget.TextView
+ import androidx.annotation.VisibleForTesting
+ import androidx.compose.foundation.isSystemInDarkTheme
+@@ -83,11 +87,13 @@ import com.android.systemui.statusbar.pipeline.shared.ui.view.SystemStatusIconsL
+ import com.android.systemui.statusbar.policy.Clock
+ import com.android.systemui.statusbar.policy.ConfigurationController
+ import com.android.systemui.statusbar.policy.NextAlarmController
+-import com.android.systemui.statusbar.policy.VariableDateView
+ import com.android.systemui.statusbar.policy.VariableDateViewController
+ import com.android.systemui.util.ViewController
+ import dagger.Lazy
+ import java.io.PrintWriter
++import java.text.SimpleDateFormat
++import java.util.Date
++import java.util.Locale
+ import javax.inject.Inject
+ import javax.inject.Named
+ import kotlinx.coroutines.flow.MutableStateFlow
+@@ -172,6 +178,7 @@ constructor(
+     private var cutout: DisplayCutout? = null
+     private var lastInsets: WindowInsets? = null
+     private var nextAlarmIntent: PendingIntent? = null
++    private var nextAlarmTime: Long? = null
+ 
+     private val showBatteryEstimate = MutableStateFlow(false)
+ 
+@@ -291,7 +298,7 @@ constructor(
+             override fun onConfigChanged(newConfig: Configuration?) {
+                 val left =
+                     header.resources.getDimensionPixelSize(
+-                        R.dimen.large_screen_shade_header_left_padding
++                        R.dimen.qs_panel_padding
+                     )
+                 header.setPadding(
+                     left,
+@@ -313,11 +320,12 @@ constructor(
+                         R.dimen.hover_system_icons_container_padding_bottom
+                     ),
+                 )
++                updateDateAndAlarm()
+             }
+ 
+             override fun onDensityOrFontScaleChanged() {
+-                clock.setTextAppearance(R.style.TextAppearance_QS_Status)
+-                date.setTextAppearance(R.style.TextAppearance_QS_Status)
++                clock.setTextAppearance(R.style.TextAppearance_QS_Status_Clock)
++                date.setTextAppearance(R.style.TextAppearance_QS_Status_Date)
+                 mShadeCarrierGroup.updateTextAppearanceAndTint(
+                     R.style.TextAppearance_QS_Status,
+                     getFgColor(),
+@@ -344,10 +352,12 @@ constructor(
+     private val nextAlarmCallback =
+         NextAlarmController.NextAlarmChangeCallback { nextAlarm ->
+             nextAlarmIntent = nextAlarm?.showIntent
++            nextAlarmTime = nextAlarm?.triggerTime
++            updateDateAndAlarm()
+         }
+ 
+     override fun onInit() {
+-        variableDateViewControllerFactory.create(date as VariableDateView).init()
++        updateDateAndAlarm()
+ 
+         val fgColor = getFgColor()
+         val bgColor = getBgColor()
+@@ -363,6 +373,7 @@ constructor(
+         val batteryComposeView = createBatteryComposeView()
+         mView.requireViewById<ViewGroup>(R.id.hover_system_icons_container).apply {
+             addView(batteryComposeView, -1)
++            addView(createSettingsButton(), -1)
+         }
+ 
+         batteryComposeView.setOnClickListener { launchBatteryActivity() }
+@@ -385,12 +396,7 @@ constructor(
+             android.graphics.Color.BLACK
+         }
+ 
+-    private fun getFgColor() =
+-        if (notificationShadeBlur()) {
+-            header.context.getColor(R.color.shade_header_text_color)
+-        } else {
+-            android.graphics.Color.WHITE
+-        }
++    private fun getFgColor() = header.context.getColor(R.color.qs_panel_text)
+ 
+     private fun createBatteryComposeView(): ComposeView {
+         return ComposeView(mView.context).apply {
+@@ -438,6 +444,7 @@ constructor(
+         systemIconsHoverContainer.setOnHoverListener(
+             statusOverlayHoverListenerFactory.createListener(systemIconsHoverContainer)
+         )
++        updateDateAndAlarm()
+     }
+ 
+     override fun onViewDetached() {
+@@ -474,6 +481,40 @@ constructor(
+         )
+     }
+ 
++    private fun updateDateAndAlarm() {
++        val locale = Locale.getDefault()
++        val dateText = SimpleDateFormat("EEE, d MMM", locale).format(Date())
++        val alarmTime = nextAlarmTime
++        date.text =
++            if (alarmTime != null) {
++                val alarmText = SimpleDateFormat("EEE HH:mm", locale).format(Date(alarmTime))
++                "$dateText\nalarm $alarmText"
++            } else {
++                dateText
++            }
++    }
++
++    private fun createSettingsButton(): View {
++        val size = (40 * resources.displayMetrics.density).toInt()
++        return ImageView(mView.context).apply {
++            setImageResource(R.drawable.ic_settings)
++            setColorFilter(header.context.getColor(R.color.qs_panel_accent))
++            contentDescription =
++                header.context.getString(R.string.accessibility_quick_settings_settings)
++            layoutParams =
++                LinearLayout.LayoutParams(size, size).apply {
++                    gravity = Gravity.CENTER_VERTICAL
++                    marginStart = (8 * resources.displayMetrics.density).toInt()
++                }
++            setOnClickListener {
++                activityStarter.postStartActivityDismissingKeyguard(
++                    Intent(Settings.ACTION_SETTINGS),
++                    0,
++                )
++            }
++        }
++    }
++
+     @VisibleForTesting
+     internal fun launchClockActivity() {
+         if (nextAlarmIntent != null) {
+@@ -497,8 +538,8 @@ constructor(
+     }
+ 
+     private fun updateColors() {
+-        clock.setTextAppearance(R.style.TextAppearance_QS_Status)
+-        date.setTextAppearance(R.style.TextAppearance_QS_Status)
++        clock.setTextAppearance(R.style.TextAppearance_QS_Status_Clock)
++        date.setTextAppearance(R.style.TextAppearance_QS_Status_Date)
+         mShadeCarrierGroup.updateTextAppearanceAndTint(
+             R.style.TextAppearance_QS_Status,
+             getFgColor(),
+@@ -569,6 +610,7 @@ constructor(
+     private fun onShadeExpandedChanged() {
+         if (qsVisible) {
+             privacyIconsController.startListening()
++            updateDateAndAlarm()
+         } else {
+             privacyIconsController.stopListening()
+         }
+@@ -622,7 +664,7 @@ constructor(
+     private fun updatePosition() {
+         if (!largeScreenActive && visible) {
+             logInstantEvent("updatePosition: $qsExpandedFraction")
+-            header.progress = qsExpandedFraction
++            header.progress = 1f
+             updateBatteryMode()
+         }
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/shared/ui/BatteryColors.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/shared/ui/BatteryColors.kt
+index a1675766b..6a602f62b 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/shared/ui/BatteryColors.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/shared/ui/BatteryColors.kt
+@@ -64,7 +64,7 @@ sealed interface BatteryColors {
+         }
+ 
+         data object Charging : LightTheme() {
+-            override val fill = Color(0xFF18CC47)
++            override val fill = Color(0xFF9ECE6A)
+         }
+ 
+         data object Error : LightTheme() {
+@@ -96,11 +96,11 @@ sealed interface BatteryColors {
+         override val glyph = Color.Black.copy(alpha = 0.75f)
+ 
+         data object Default : DarkTheme() {
+-            override val fill = Color.White
++            override val fill = Color(0xFFA9B1D6)
+         }
+ 
+         data object Charging : DarkTheme() {
+-            override val fill = Color(0xFF18CC47)
++            override val fill = Color(0xFF9ECE6A)
+         }
+ 
+         data object Error : DarkTheme() {
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/BatteryWithPercent.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/BatteryWithPercent.kt
+index dc510ba6d..7b7c42818 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/BatteryWithPercent.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/BatteryWithPercent.kt
+@@ -70,7 +70,9 @@ fun BatteryWithPercent(
+     var bounds by remember { mutableStateOf(Rect()) }
+ 
+     val colorProducer = {
+-        if (isDarkProvider().isDarkTheme(bounds)) {
++        if (viewModel.isCharging) {
++            BatteryColors.DarkTheme.Charging.fill
++        } else if (isDarkProvider().isDarkTheme(bounds)) {
+             BatteryColors.DarkTheme.Default.fill
+         } else {
+             BatteryColors.LightTheme.Default.fill
+-- 
+2.43.0
+
