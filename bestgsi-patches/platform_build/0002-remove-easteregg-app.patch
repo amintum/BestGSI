@@ -1,0 +1,37 @@
+From b1599095c978ab26df0c0e7e4bef02ff55a95664 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 12:48:20 +0800
+Subject: [PATCH] Remove EasterEgg app from the build
+
+---
+ target/product/generic/Android.bp | 1 -
+ target/product/handheld_system.mk | 1 -
+ 2 files changed, 2 deletions(-)
+
+diff --git a/target/product/generic/Android.bp b/target/product/generic/Android.bp
+index 06de021..663682c 100644
+--- a/target/product/generic/Android.bp
++++ b/target/product/generic/Android.bp
+@@ -845,7 +845,6 @@ system_image_defaults {
+                 "DownloadProviderUi", // handheld_system
+                 "DynamicSystemInstallationService", // base_system
+                 "E2eeContactKeysProvider", // base_system
+-                "EasterEgg", // handheld_system
+                 "ExtShared", // base_system
+                 "ExternalStorageProvider", // handheld_system
+                 "FusedLocation", // handheld_system
+diff --git a/target/product/handheld_system.mk b/target/product/handheld_system.mk
+index 6bd76e6..00545ac 100644
+--- a/target/product/handheld_system.mk
++++ b/target/product/handheld_system.mk
+@@ -50,7 +50,6 @@ PRODUCT_PACKAGES += \
+     DeviceDiagnostics \
+     DocumentsUI \
+     DownloadProviderUi \
+-    EasterEgg \
+     ExternalStorageProvider \
+     FusedLocation \
+     InputDevices \
+-- 
+2.43.0
+
