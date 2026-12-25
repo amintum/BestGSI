@@ -1,0 +1,93 @@
+diff -ruN a/packages/SystemUI/src/com/android/systemui/qs/composefragment/PanelNotifications.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/PanelNotifications.kt
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/PanelNotifications.kt	2026-12-21 11:45:18.480183240 +0000
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/PanelNotifications.kt	2026-12-21 11:45:18.526687217 +0000
+@@ -122,7 +122,7 @@
+             entry?.sbn?.notification?.actions?.map { a ->
+                 PanelAction(a.title?.toString().orEmpty(), a.actionIntent, a.remoteInputs?.firstOrNull())
+             } ?: emptyList()
+-        return PanelNotif(m.key, m.appName, title, text, entry?.sbn?.isClearable ?: true, full, actions)
++        return PanelNotif(m.key, m.appName, title, text, true, full, actions)
+     }
+ 
+     /** Runs a normal action button. */
+diff -ruN a/packages/SystemUI/src/com/android/systemui/statusbar/notification/collection/NotifCollection.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/collection/NotifCollection.java
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/collection/NotifCollection.java	2026-12-21 11:45:18.474776951 +0000
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/collection/NotifCollection.java	2026-12-21 11:45:18.525406234 +0000
+@@ -923,10 +923,7 @@
+             String dismissedGroupKey) {
+         return entry.getSbn().getGroupKey().equals(dismissedGroupKey)
+                 && !entry.getSbn().getNotification().isGroupSummary()
+-                && !hasFlag(entry, Notification.FLAG_ONGOING_EVENT)
+-                && !hasFlag(entry, Notification.FLAG_PROMOTED_ONGOING)
+                 && !hasFlag(entry, Notification.FLAG_BUBBLE)
+-                && !hasFlag(entry, Notification.FLAG_NO_CLEAR)
+                 && (entry.getChannel() == null || !entry.getChannel().isImportantConversation())
+                 && entry.getDismissState() != DISMISSED;
+     }
+diff -ruN a/packages/SystemUI/src/com/android/systemui/statusbar/notification/collection/NotificationEntry.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/collection/NotificationEntry.java
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/collection/NotificationEntry.java	2026-12-21 11:45:18.469740169 +0000
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/collection/NotificationEntry.java	2026-12-21 11:45:18.524168116 +0000
+@@ -839,19 +839,7 @@
+     // TODO: This logic doesn't belong on NotificationEntry. It should be moved to a controller
+     // that can be added as a dependency to any class that needs to answer this question.
+     public boolean isClearable() {
+-        if (!mSbn.isClearable()) {
+-            return false;
+-        }
+-
+-        List<NotificationEntry> children = getAttachedNotifChildren();
+-        if (children != null && children.size() > 0) {
+-            for (int i = 0; i < children.size(); i++) {
+-                NotificationEntry child =  children.get(i);
+-                if (!child.getSbn().isClearable()) {
+-                    return false;
+-                }
+-            }
+-        }
++        // BestGSI: every notification, ongoing ones included, can be cleared.
+         return true;
+     }
+ 
+@@ -863,12 +851,8 @@
+      * @return true if this NotificationEntry is dismissable.
+      */
+     public boolean isDismissableForState(boolean isLocked) {
+-        if (mSbn.isNonDismissable()) {
+-            // don't dismiss exempted Notifications
+-            return false;
+-        }
+-        // don't dismiss ongoing Notifications when the device is locked
+-        return !mSbn.isOngoing() || !isLocked;
++        // BestGSI: every notification can be dismissed, locked or not.
++        return true;
+     }
+ 
+     @VisibleForTesting
+diff -ruN a/services/core/java/com/android/server/notification/NotificationManagerService.java b/services/core/java/com/android/server/notification/NotificationManagerService.java
+--- a/services/core/java/com/android/server/notification/NotificationManagerService.java	2026-12-21 11:45:18.463963346 +0000
++++ b/services/core/java/com/android/server/notification/NotificationManagerService.java	2026-12-21 11:45:18.522517392 +0000
+@@ -1549,7 +1549,7 @@
+         public void onClearAll(int callingUid, int callingPid, int userId) {
+             synchronized (mNotificationLock) {
+                 cancelAllLocked(callingUid, callingPid, userId, REASON_CANCEL_ALL, null,
+-                        /*includeCurrentProfiles*/ true, FLAG_ONGOING_EVENT | FLAG_NO_CLEAR);
++                        /*includeCurrentProfiles*/ true, /*mustNotHaveFlags*/ 0);
+             }
+         }
+ 
+@@ -9654,13 +9654,8 @@
+             notification.flags &= ~FLAG_AUTO_CANCEL;
+         }
+ 
+-        // Only notifications that can be non-dismissible can have the flag FLAG_NO_DISMISS
+-        if (((notification.flags & FLAG_ONGOING_EVENT) > 0)
+-                && canBeNonDismissible(ai, notification, id, tag)) {
+-            notification.flags |= FLAG_NO_DISMISS;
+-        } else {
+-            notification.flags &= ~FLAG_NO_DISMISS;
+-        }
++        // BestGSI: every notification can be dismissed by the user, so never keep FLAG_NO_DISMISS.
++        notification.flags &= ~FLAG_NO_DISMISS;
+ 
+         int canColorize = getContext().checkPermission(
+                 android.Manifest.permission.USE_COLORIZED_NOTIFICATIONS, -1, notificationUid);
