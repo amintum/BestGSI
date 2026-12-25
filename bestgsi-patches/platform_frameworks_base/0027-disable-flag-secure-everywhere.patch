@@ -1,0 +1,27 @@
+diff -ruN a/services/core/java/com/android/server/wm/WindowManagerService.java b/services/core/java/com/android/server/wm/WindowManagerService.java
+--- a/services/core/java/com/android/server/wm/WindowManagerService.java	2026-12-21 12:08:06.106614173 +0000
++++ b/services/core/java/com/android/server/wm/WindowManagerService.java	2026-12-21 12:11:58.061128417 +0000
+@@ -1058,17 +1058,18 @@
+         }
+ 
+         void updateDisableSecureWindows() {
+-            if (!SystemProperties.getBoolean(SYSTEM_DEBUGGABLE, false)) {
+-                return;
+-            }
+-
++            // BestGSI: works on every build, and is ON by default (the user can turn it off).
+             boolean disableSecureWindows;
+             try {
+                 disableSecureWindows = Settings.Secure.getIntForUser(mContext.getContentResolver(),
+                         Settings.Secure.DISABLE_SECURE_WINDOWS, 0) != 0;
+             } catch (Settings.SettingNotFoundException e) {
+-                disableSecureWindows = false;
++                disableSecureWindows = true;
+             }
++            // BestGSI: also tell SurfaceFlinger, so secure layers drawn inside apps
++            // (for example secure video surfaces) are not blacked out either.
++            SystemProperties.set("persist.sys.ignore_secure",
++                    disableSecureWindows ? "true" : "false");
+             if (mDisableSecureWindows == disableSecureWindows) {
+                 return;
+             }
