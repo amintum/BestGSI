@@ -1,0 +1,239 @@
+From e341904ac6f1da09e51033f79b836f465da29186 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 11:05:14 +0500
+Subject: [PATCH] SystemUI: show notification list under QS in unlocked shade
+
+Bring back NotificationStackScrollLayout in the unlocked shade, placed
+directly below the QS content, instead of hiding it behind a QS-only
+panel. The QS reports its measured content height so the list tracks
+"show more"/"show fewer", QS is no longer full-screen in the shade so
+the list can scroll, and the shelf-only forcing is disabled there.
+Keyguard is unchanged.
+---
+ .../com/android/systemui/plugins/qs/QS.java   | 13 +++++++++++
+ .../qs/composefragment/QSFragmentCompose.kt   | 17 ++++++++++++++
+ .../NotificationPanelViewController.java      |  7 ++----
+ .../shade/QuickSettingsControllerImpl.java    | 23 +++++++++++++++++--
+ ...tificationStackScrollLayoutController.java | 12 +---------
+ 5 files changed, 54 insertions(+), 18 deletions(-)
+
+diff --git a/packages/SystemUI/plugin/src/com/android/systemui/plugins/qs/QS.java b/packages/SystemUI/plugin/src/com/android/systemui/plugins/qs/QS.java
+index 3f89c45b6..ab5fab261 100644
+--- a/packages/SystemUI/plugin/src/com/android/systemui/plugins/qs/QS.java
++++ b/packages/SystemUI/plugin/src/com/android/systemui/plugins/qs/QS.java
+@@ -44,6 +44,12 @@ public interface QS extends FragmentBase {
+     void hideImmediately();
+     int getQsMinExpansionHeight();
+     int getDesiredHeight();
++
++    /** Returns the bottom of the QS content in panel coordinates. */
++    default int getQsContentHeight() {
++        return getDesiredHeight();
++    }
++
+     void setHeightOverride(int desiredHeight);
+     void setHeaderClickable(boolean qsExpansionEnabled);
+     boolean isCustomizing();
+@@ -190,6 +196,8 @@ public interface QS extends FragmentBase {
+ 
+     default void setQqsHeightListener(QqsHeightListener listener) {}
+ 
++    default void setContentHeightListener(ContentHeightListener listener) {}
++
+     default void setQSContentPaddingBottom(int padding) {}
+ 
+     /**
+@@ -213,4 +221,9 @@ public interface QS extends FragmentBase {
+         void onQqsHeightChanged();
+     }
+ 
++    interface ContentHeightListener {
++        int VERSION = 1;
++        void onQsContentHeightChanged();
++    }
++
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+index 832ee2f36..4a4516030 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+@@ -202,6 +202,7 @@ constructor(
+         MutableStateFlow<(Consumer<Boolean>)?>(null)
+     private val heightListener = MutableStateFlow<QS.HeightListener?>(null)
+     private val qqsHeightListener = MutableStateFlow<QS.QqsHeightListener?>(null)
++    private val contentHeightListener = MutableStateFlow<QS.ContentHeightListener?>(null)
+     private val qsContainerController = MutableStateFlow<QSContainerController?>(null)
+ 
+     private lateinit var viewModel: QSFragmentComposeViewModel
+@@ -442,6 +443,10 @@ constructor(
+         qqsHeightListener.value = listener
+     }
+ 
++    override fun setContentHeightListener(listener: QS.ContentHeightListener?) {
++        contentHeightListener.value = listener
++    }
++
+     override fun hideImmediately() {
+         //        view?.animate()?.cancel()
+         //        view?.y = -qsMinExpansionHeight.toFloat()
+@@ -481,6 +486,13 @@ constructor(
+         return view?.height ?: 0
+     }
+ 
++    override fun getQsContentHeight(): Int {
++        // The QS view fills the whole shade; the notifications must start at the bottom of the
++        // actual QS content (header spacer + brightness + tiles + "show more" footer), which is
++        // the measured height of the scroll content.
++        return (view?.top ?: 0) + viewModel.qsScrollHeight
++    }
++
+     override fun setHeightOverride(desiredHeight: Int) {
+         viewModel.heightOverride = desiredHeight
+     }
+@@ -649,6 +661,7 @@ constructor(
+             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                 var lastQqsHeight = -1
+                 var lastQqsMediaVisible: Boolean? = null
++                var lastQsScrollHeight = -1
+                 this@QSFragmentCompose.view?.setSnapshotBinding {
+                     scrollListener.value?.onQsPanelScrollChanged(scrollState.value)
+                     if (lastQqsMediaVisible != viewModel.qqsMediaVisible) {
+@@ -661,6 +674,10 @@ constructor(
+                         lastQqsHeight = viewModel.qqsHeight
+                         qqsHeightListener.value?.onQqsHeightChanged()
+                     }
++                    if (lastQsScrollHeight != viewModel.qsScrollHeight) {
++                        lastQsScrollHeight = viewModel.qsScrollHeight
++                        contentHeightListener.value?.onQsContentHeightChanged()
++                    }
+                 }
+                 launch {
+                     setListenerJob(
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java b/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
+index 6db8db426..2b6b3d7ab 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
++++ b/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
+@@ -1340,8 +1340,9 @@ public final class NotificationPanelViewController implements
+     }
+ 
+     private void setShowShelfOnly(boolean shelfOnly) {
++        // The unlocked shade always shows the full notification list, never just the shelf.
+         mNotificationStackScrollLayoutController.setShouldShowShelfOnly(
+-                shelfOnly && !mSplitShadeEnabled);
++                shelfOnly && !mSplitShadeEnabled && mBarState != SHADE);
+     }
+ 
+     @VisibleForTesting
+@@ -1884,10 +1885,6 @@ public final class NotificationPanelViewController implements
+     }
+ 
+     private void onHeightUpdated(float expandedHeight) {
+-        // QS only: no notification list in the unlocked shade. Pop-ups stay visible.
+-        mNotificationStackScrollLayoutController.setHiddenForQsOnly(
+-                mBarState == SHADE && !mSplitShadeEnabled && expandedHeight > 0
+-                        && !mHeadsUpManager.hasPinnedHeadsUp());
+         if (expandedHeight <= 0) {
+             mShadeLog.logExpansionChanged("onHeightUpdated: fully collapsed.",
+                     mExpandedFraction, isExpanded(), isTracking(), mExpansionDragDownAmountPx);
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java b/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java
+index 53eb5158c..b7e9d90ea 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java
++++ b/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java
+@@ -325,6 +325,8 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+             mPanelViewControllerLazy.get().positionClockAndNotifications();
+         }
+     };
++    private final QS.ContentHeightListener mQsContentHeightListener =
++            this::onQsContentHeightChanged;
+     private final Runnable mQsCollapseExpandAction = this::collapseOrExpandQs;
+     private final QS.ScrollListener mQsScrollListener = this::onScroll;
+ 
+@@ -1152,7 +1154,8 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+         mLightBarController.setQsExpanded(mFullyExpanded);
+ 
+         // Update full screen state
+-        setQsFullScreen(/* qsFullScreen = */ mFullyExpanded && !mSplitShadeEnabled);
++        setQsFullScreen(/* qsFullScreen = */ mFullyExpanded && !mSplitShadeEnabled
++                && mBarState != SHADE);
+     }
+ 
+     float getLockscreenShadeDragProgress() {
+@@ -1468,6 +1471,12 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+             return keyguardShowing
+                     ? keyguardNotificationStaticPadding : 0;
+         }
++        // Unified panel: notifications start at the bottom of the QS content, regardless of the
++        // current expansion animation.
++        if (mBarState == SHADE) {
++            return Math.max(isQsFragmentCreated() ? mQs.getQsContentHeight() : 0,
++                    mQuickQsHeaderHeight);
++        }
+         if (keyguardShowing && (isExpandImmediate()
+                 || isShadeExpanding && getExpandedWhenExpandingStarted())) {
+ 
+@@ -1633,6 +1642,14 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+         return mTouchAboveFalsingThreshold;
+     }
+ 
++    @VisibleForTesting
++    void onQsContentHeightChanged() {
++        // "show more"/"show fewer" changes the QS content height; reposition the notification
++        // list below it and re-clip the QS so touches below the content reach the cards.
++        mPanelViewControllerLazy.get().positionClockAndNotifications();
++        updateExpansion();
++    }
++
+     @VisibleForTesting
+     void onHeightChanged() {
+         mMaxExpansionHeight = isQsFragmentCreated() ? mQs.getDesiredHeight() : 0;
+@@ -1753,7 +1770,8 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+         if (mTwoFingerExpandPossible && isOpenQsEvent(event) && isInStatusBar) {
+             mMetricsLogger.count(COUNTER_PANEL_OPEN_QS, 1);
+             setExpandImmediate(true);
+-            mNotificationStackScrollLayoutController.setShouldShowShelfOnly(!mSplitShadeEnabled);
++            mNotificationStackScrollLayoutController.setShouldShowShelfOnly(
++                    !mSplitShadeEnabled && mBarState != SHADE);
+             if (mExpansionHeightSetToMaxListener != null) {
+                 mExpansionHeightSetToMaxListener.onExpansionHeightSetToMax(false);
+             }
+@@ -2287,6 +2305,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+             mQs.setInSplitShade(mSplitShadeEnabled);
+             mQs.setIsNotificationPanelFullWidth(mIsFullWidth);
+             mQs.setQqsHeightListener(mQqsHeightListener);
++            mQs.setContentHeightListener(mQsContentHeightListener);
+ 
+             // recompute internal state when qspanel height changes
+             mQs.getView().addOnLayoutChangeListener(
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayoutController.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayoutController.java
+index d70b88639..f65c4fdeb 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayoutController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayoutController.java
+@@ -1495,16 +1495,6 @@ public class NotificationStackScrollLayoutController implements Dumpable {
+         }
+     }
+ 
+-    private boolean mHiddenForQsOnly;
+-
+-    /** Hides the list while the QS-only shade is showing. */
+-    public void setHiddenForQsOnly(boolean hidden) {
+-        if (mHiddenForQsOnly != hidden) {
+-            mHiddenForQsOnly = hidden;
+-            updateAlpha();
+-        }
+-    }
+-
+     private void updateAlpha() {
+         if (mView != null) {
+             float newAlpha = mMaxAlphaFromView;
+@@ -1512,7 +1502,7 @@ public class NotificationStackScrollLayoutController implements Dumpable {
+             newAlpha = Math.min(newAlpha, mMaxAlphaForRebind);
+             newAlpha = Math.min(newAlpha, mMaxAlphaForGlanceableHub);
+             newAlpha = Math.min(newAlpha, mMaxAlphaForKeyguard);
+-            mView.setAlpha(mHiddenForQsOnly ? 0f : newAlpha);
++            mView.setAlpha(newAlpha);
+         }
+     }
+ 
+-- 
+2.43.0
+
