@@ -1,0 +1,54 @@
+From 3f167ae4c380303bdb6fab42addbfee4410a4eaa Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 06:59:29 +0800
+Subject: [PATCH] BestGSI: skip PersistentDataBlockService when FRP block
+ cannot be opened
+
+Some vendors advertise ro.frp.pst but deny system_server access to the
+partition, so starting PersistentDataBlockService times out and the
+device boot loops. Probe the partition with O_RDWR before starting the
+service and only start it when the block is actually usable.
+---
+ .../java/com/android/server/SystemServer.java | 19 ++++++++++++++++++-
+ 1 file changed, 18 insertions(+), 1 deletion(-)
+
+diff --git a/services/java/com/android/server/SystemServer.java b/services/java/com/android/server/SystemServer.java
+index 4bb406fc5..6a0c63a6c 100644
+--- a/services/java/com/android/server/SystemServer.java
++++ b/services/java/com/android/server/SystemServer.java
+@@ -1550,6 +1550,20 @@ public final class SystemServer implements Dumpable {
+     /**
+      * Starts a miscellaneous grab bag of stuff that has yet to be refactored and organized.
+      */
++    private static boolean isPersistentDataBlockUsable(String path) {
++        if (path.isEmpty()) {
++            return false;
++        }
++        try {
++            android.system.Os.close(
++                    android.system.Os.open(path, android.system.OsConstants.O_RDWR, 0));
++            return true;
++        } catch (android.system.ErrnoException e) {
++            Slog.e(TAG, "Cannot open " + path + ", running without FRP data block", e);
++            return false;
++        }
++    }
++
+     private void startOtherServices(@NonNull TimingsTraceAndSlog t) {
+         t.traceBegin("startOtherServices");
+         mSystemServiceManager.updateOtherServicesStartIndex();
+@@ -2051,7 +2065,10 @@ public final class SystemServer implements Dumpable {
+             }
+             t.traceEnd();
+ 
+-            final boolean hasPdb = !SystemProperties.get(PERSISTENT_DATA_BLOCK_PROP).equals("");
++            // BestGSI: some vendors set ro.frp.pst but don't let system_server open the
++            // partition. Starting the service then times out and boot loops.
++            final boolean hasPdb = isPersistentDataBlockUsable(
++                    SystemProperties.get(PERSISTENT_DATA_BLOCK_PROP));
+             if (hasPdb) {
+                 t.traceBegin("StartPersistentDataBlock");
+                 mSystemServiceManager.startService(PersistentDataBlockService.class);
+-- 
+2.43.0
+
