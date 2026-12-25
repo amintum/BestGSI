@@ -1,0 +1,159 @@
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
+index d4827e7c..40f28cb9 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
+@@ -277,6 +277,8 @@ constructor(
+             isInBouncerTransit ->
+                 BouncerPanelExpansionCalculator.aboutToShowBouncerProgress(alphaProgress)
+             isKeyguardState -> alphaProgress
++            // Unlocked phone: the whole panel fades as one piece.
++            isSmallScreen && statusBarState == StatusBarState.SHADE -> 1f
+             isSmallScreen -> ShadeInterpolation.getContentAlpha(alphaProgress)
+             else -> largeScreenShadeInterpolator.getQsAlpha(alphaProgress)
+         }
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java b/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
+index 498e6567..95f4ee21 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
++++ b/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
+@@ -1437,6 +1437,7 @@ public final class NotificationPanelViewController implements
+         // we want to perform an overshoot animation when flinging open
+         final boolean addOverscroll =
+                 expand
++                        && !isOnePiecePanel()
+                         && mStatusBarStateController.getState() != KEYGUARD
+                         && mOverExpansion == 0.0f
+                         && vel >= 0;
+@@ -1522,6 +1523,9 @@ public final class NotificationPanelViewController implements
+                 }
+             }
+         });
++        if (isOnePiecePanel()) {
++            animator.setDuration(Math.min(animator.getDuration(), 220L));
++        }
+         if (!mScrimController.isScreenOn()) {
+             animator.setDuration(1);
+         }
+@@ -1896,8 +1900,30 @@ public final class NotificationPanelViewController implements
+         updateQsContentLimit(mExpandedHeight);
+     }
+ 
++    /** Unlocked phone shade, where header, tiles and notifications move as one piece. */
++    private boolean isOnePiecePanel() {
++        return mBarState == SHADE && !mSplitShadeEnabled && !mHeadsUpManager.hasPinnedHeadsUp();
++    }
++
++    /** Fades and slides the whole panel together instead of animating each part on its own. */
++    private void updateOnePieceMotion(float expandedHeight) {
++        if (mNotificationContainerParent == null) {
++            return;
++        }
++        float alpha = 1f;
++        float translationY = 0f;
++        if (isOnePiecePanel() && expandedHeight > 0) {
++            alpha = MathUtils.constrainedMap(0f, 1f, 0.1f, 0.6f, mExpandedFraction);
++            translationY = -(1f - mExpandedFraction) * 0.25f * mView.getHeight();
++        }
++        mNotificationContainerParent.forceHasOverlappingRendering(false);
++        mNotificationContainerParent.setAlpha(alpha);
++        mNotificationContainerParent.setTranslationY(translationY);
++    }
++
+     private void onHeightUpdated(float expandedHeight) {
+         updateQsContentLimit(expandedHeight);
++        updateOnePieceMotion(expandedHeight);
+         if (expandedHeight <= 0) {
+             mShadeLog.logExpansionChanged("onHeightUpdated: fully collapsed.",
+                     mExpandedFraction, isExpanded(), isTracking(), mExpansionDragDownAmountPx);
+@@ -2334,7 +2360,9 @@ public final class NotificationPanelViewController implements
+             expandedHeight = getMaxPanelHeight();
+         }
+         if (!SceneContainerFlag.isEnabled()) {
+-            mNotificationStackScrollLayoutController.setExpandedHeight(expandedHeight);
++            mNotificationStackScrollLayoutController.setExpandedHeight(
++                    isOnePiecePanel() && expandedHeight > 0
++                            ? getMaxPanelHeight() : expandedHeight);
+         }
+         updateStatusBarIcons();
+     }
+@@ -3164,7 +3192,9 @@ public final class NotificationPanelViewController implements
+             mQsController.setShadeExpansion(mExpandedHeight, mExpandedFraction);
+             mExpansionDragDownAmountPx = h;
+             if (!SceneContainerFlag.isEnabled()) {
+-                mAmbientState.setExpansionFraction(mExpandedFraction);
++                // One piece panel: cards are laid out fully expanded from the first frame.
++                mAmbientState.setExpansionFraction(
++                        isOnePiecePanel() && mExpandedFraction > 0f ? 1f : mExpandedFraction);
+             }
+             onHeightUpdated(mExpandedHeight);
+             updateExpansionAndVisibility();
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java b/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java
+index eb617919..de58581d 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java
++++ b/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java
+@@ -775,8 +775,8 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+ 
+     /** Returns amount header should be translated */
+     private float getHeaderTranslation() {
+-        if (mSplitShadeEnabled) {
+-            // in split shade QS don't translate, just (un)squish and overshoot
++        if (mSplitShadeEnabled || mBarState == SHADE) {
++            // Split shade QS don't translate. Unlocked QS move with the whole panel.
+             return 0;
+         }
+         if (mBarState == KEYGUARD && !mKeyguardBypassController.getBypassEnabled()) {
+@@ -1097,7 +1097,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+     void updateExpansion() {
+         if (mQs == null) return;
+         final float squishiness;
+-        if ((isExpandImmediate() || getExpanded()) && !mSplitShadeEnabled) {
++        if (mBarState == SHADE || ((isExpandImmediate() || getExpanded()) && !mSplitShadeEnabled)) {
+             squishiness = 1;
+         } else if (mTransitioningToFullShadeProgress > 0.0f) {
+             squishiness = mLockscreenShadeTransitionController.getQsSquishTransitionFraction();
+@@ -1146,6 +1146,10 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+         float shadeExpandedFraction = mBarState == KEYGUARD
+                 ? getLockscreenShadeDragProgress()
+                 : mShadeExpandedFraction;
++        if (mBarState == SHADE && !mSplitShadeEnabled && shadeExpandedFraction > 0) {
++            // The header fades with the whole panel, not on its own curve.
++            shadeExpandedFraction = 1;
++        }
+         mShadeHeaderController.setShadeExpandedFraction(shadeExpandedFraction);
+         mShadeHeaderController.setQsExpandedFraction(qsExpansionFraction);
+         mShadeHeaderController.setQsVisible(mVisible);
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/LockscreenShadeTransitionController.kt b/packages/SystemUI/src/com/android/systemui/statusbar/LockscreenShadeTransitionController.kt
+index 3f71cf26..fb91f74c 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/LockscreenShadeTransitionController.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/LockscreenShadeTransitionController.kt
+@@ -322,7 +322,8 @@ constructor(
+             return false
+         }
+ 
+-        return (statusBarStateController.state == StatusBarState.KEYGUARD ||
++        // Phone: plain lock screen has no drag down, only the swipe from the top to QS.
++        return ((statusBarStateController.state == StatusBarState.KEYGUARD && useSplitShade) ||
+             nsslController.isInLockedDownShade()) && (isQsFullyCollapsed || useSplitShade)
+     }
+ 
+@@ -436,7 +437,8 @@ constructor(
+     /** @return if drag down is enabled anywhere, not just on selected views. */
+     internal val isDragDownAnywhereEnabled: Boolean
+         get() =
+-            (statusBarStateController.getState() == StatusBarState.KEYGUARD &&
++            (useSplitShade &&
++                statusBarStateController.getState() == StatusBarState.KEYGUARD &&
+                 (!keyguardBypassController.bypassEnabled || Flags.expandQsBypassEnabled()) &&
+                 (isQsFullyCollapsed || useSplitShade))
+ 
+@@ -636,6 +638,11 @@ constructor(
+             centralSurfaces.showBouncerWithDimissAndCancelIfKeyguard(onDismissAction, cancelHandler)
+             draggedDownEntry = entry
+         } else {
++            if (!useSplitShade) {
++                // Phone: stay on the lock screen instead of opening the old locked shade.
++                cancelAction?.run()
++                return
++            }
+             logger.logGoingToLockedShade(animationHandler != null)
+             if (statusBarStateController.isDozing) {
+                 // Make sure we don't go back to keyguard immediately again after waking up
