@@ -1,0 +1,232 @@
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/PanelNotifications.kt
+@@ -0,0 +1,199 @@
++/*
++ * Copyright (C) 2026 The LineageOS Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.qs.composefragment
++
++import android.app.Notification
++import android.os.UserHandle
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.material3.ExperimentalMaterial3Api
++import androidx.compose.material3.SwipeToDismissBox
++import androidx.compose.material3.SwipeToDismissBoxValue
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.material3.rememberSwipeToDismissBoxState
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import com.android.compose.theme.PanelDesign
++import com.android.internal.statusbar.NotificationVisibility
++import com.android.systemui.dagger.SysUISingleton
++import com.android.systemui.plugins.ActivityStarter
++import com.android.systemui.statusbar.notification.collection.NotifCollection
++import com.android.systemui.statusbar.notification.collection.NotifPipeline
++import com.android.systemui.statusbar.notification.collection.notifcollection.DismissedByUserStats
++import com.android.systemui.statusbar.notification.collection.render.NotificationVisibilityProvider
++import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor
++import com.android.systemui.statusbar.notification.shared.ActiveNotificationModel
++import com.android.internal.statusbar.NotificationVisibility as Vis
++import javax.inject.Inject
++import android.service.notification.NotificationStats
++
++/** One row in the in-panel notification list. */
++data class PanelNotif(
++    val key: String,
++    val app: String,
++    val title: String,
++    val text: String,
++    val clearable: Boolean,
++)
++
++/** Feeds and controls the notification list drawn inside the QS panel. */
++@SysUISingleton
++class PanelNotificationsController
++@Inject
++constructor(
++    private val interactor: ActiveNotificationsInteractor,
++    private val pipeline: NotifPipeline,
++    private val collection: NotifCollection,
++    private val visibility: NotificationVisibilityProvider,
++    private val activityStarter: ActivityStarter,
++) {
++    val models = interactor.topLevelRepresentativeNotifications
++
++    fun toRow(m: ActiveNotificationModel): PanelNotif {
++        val entry = pipeline.getEntry(m.key)
++        val extras = entry?.sbn?.notification?.extras
++        val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
++        val text =
++            (extras?.getCharSequence(Notification.EXTRA_TEXT)
++                    ?: extras?.getCharSequence(Notification.EXTRA_BIG_TEXT))
++                ?.toString()
++                .orEmpty()
++        return PanelNotif(m.key, m.appName, title, text, entry?.sbn?.isClearable ?: true)
++    }
++
++    fun dismiss(key: String) {
++        val entry = pipeline.getEntry(key) ?: return
++        collection.dismissNotification(
++            entry,
++            DismissedByUserStats(
++                NotificationStats.DISMISSAL_SHADE,
++                NotificationStats.DISMISS_SENTIMENT_NEUTRAL,
++                visibility.obtain(entry, true),
++            ),
++        )
++    }
++
++    fun clearAll() {
++        collection.dismissAllNotifications(UserHandle.USER_ALL)
++    }
++
++    fun open(m: ActiveNotificationModel) {
++        m.contentIntent?.let { activityStarter.startPendingIntentDismissingKeyguard(it) }
++    }
++}
++
++@OptIn(ExperimentalMaterial3Api::class)
++@Composable
++fun PanelNotificationsSection(controller: PanelNotificationsController) {
++    var list by remember { mutableStateOf(emptyList<ActiveNotificationModel>()) }
++    LaunchedEffect(controller) { controller.models.collect { list = it } }
++
++    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
++        Row(
++            Modifier.fillMaxWidth(),
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            Text(
++                text = "Notifications",
++                color = PanelDesign.text,
++                fontSize = 18.sp,
++                modifier = Modifier.weight(1f),
++            )
++            if (list.isNotEmpty()) {
++                TextButton(onClick = { controller.clearAll() }) {
++                    Text(text = "Clear all", color = PanelDesign.accent, fontSize = 12.sp)
++                }
++            }
++        }
++        if (list.isEmpty()) {
++            Text(
++                text = "No notifications",
++                color = PanelDesign.muted,
++                fontSize = 13.sp,
++                modifier = Modifier.padding(vertical = 16.dp),
++            )
++        }
++        list.forEach { m ->
++            androidx.compose.runtime.key(m.key) {
++                val row = remember(m) { controller.toRow(m) }
++                val state =
++                    rememberSwipeToDismissBoxState(
++                        confirmValueChange = { value ->
++                            if (value != SwipeToDismissBoxValue.Settled && row.clearable) {
++                                controller.dismiss(row.key)
++                                true
++                            } else {
++                                false
++                            }
++                        }
++                    )
++                SwipeToDismissBox(
++                    state = state,
++                    backgroundContent = {},
++                    modifier = Modifier.padding(vertical = 4.dp),
++                ) {
++                    Column(
++                        Modifier.fillMaxWidth()
++                            .background(PanelDesign.card)
++                            .clickable { controller.open(m) }
++                            .padding(12.dp)
++                    ) {
++                        Text(
++                            text = row.app,
++                            color = PanelDesign.muted,
++                            fontSize = 11.sp,
++                            maxLines = 1,
++                        )
++                        if (row.title.isNotEmpty()) {
++                            Text(
++                                text = row.title,
++                                color = PanelDesign.text,
++                                fontSize = 14.sp,
++                                maxLines = 1,
++                                overflow = TextOverflow.Ellipsis,
++                            )
++                        }
++                        if (row.text.isNotEmpty()) {
++                            Text(
++                                text = row.text,
++                                color = PanelDesign.muted,
++                                fontSize = 12.sp,
++                                maxLines = 2,
++                                overflow = TextOverflow.Ellipsis,
++                            )
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+@@ -196,6 +196,7 @@
+     private val dumpManager: DumpManager,
+     @Background private val backgroundDispatcher: CoroutineDispatcher,
+     @ShadeDisplayAware private val configurationController: ConfigurationController,
++    private val panelNotifications: PanelNotificationsController,
+ ) : LifecycleFragment(), QS, Dumpable {
+ 
+     private val scrollListener = MutableStateFlow<QS.ScrollListener?>(null)
+@@ -978,6 +979,8 @@
+                                 mediaInRow = viewModel.qsMediaInRow,
+                             )
+                         }
++                        // Notifications live inside the same scrolling column as the tiles.
++                        PanelNotificationsSection(panelNotifications)
+                     }
+                 }
+             }
+--- a/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
++++ b/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
+@@ -1893,7 +1893,7 @@
+         boolean limit = mBarState == SHADE && !mSplitShadeEnabled && expandedHeight > 0
+                 && !mHeadsUpManager.hasPinnedHeadsUp();
+         mNotificationStackScrollLayoutController.setQsContentLimit(
+-                limit ? mQsController.getUnlockedContentBottom() : 0);
++                limit ? Integer.MAX_VALUE : 0);
+     }
+ 
+     void updateQsContentLimit() {
