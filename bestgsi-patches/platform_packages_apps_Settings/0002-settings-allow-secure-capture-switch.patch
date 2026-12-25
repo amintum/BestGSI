@@ -1,0 +1,89 @@
+diff -ruN a/res/values/cm_strings.xml b/res/values/cm_strings.xml
+--- a/res/values/cm_strings.xml	2026-12-21 12:08:18.355273071 +0000
++++ b/res/values/cm_strings.xml	2026-12-21 12:08:18.371040198 +0000
+@@ -191,4 +191,8 @@
+     <string name="face_enrolling_close_to_continue">Fold phone during setup</string>
+     <string name="face_enrolling_close_to_continue_description">The phone must be folded to set up or use Face Unlock</string>
+     <string name="face_enrolling_do_it_later">Do it later</string>
++
++    <!-- Allow screen capture of protected apps -->
++    <string name="allow_secure_capture_title">Allow screenshots in protected apps</string>
++    <string name="allow_secure_capture_summary">Apps that block screenshots, screen recording and screen mirroring (banking, password apps) will no longer show a black screen. Turn off to keep their protection.</string>
+ </resources>
+diff -ruN a/res/xml/display_settings.xml b/res/xml/display_settings.xml
+--- a/res/xml/display_settings.xml	2026-12-21 12:08:18.353906636 +0000
++++ b/res/xml/display_settings.xml	2026-12-21 12:08:18.370716319 +0000
+@@ -245,6 +245,13 @@
+             android:title="@string/tap_to_wake"
+             android:summary="@string/tap_to_wake_summary"/>
+ 
++        <!-- Allow screenshots / mirroring in apps that block them (FLAG_SECURE) -->
++        <SwitchPreferenceCompat
++            android:key="allow_secure_capture"
++            android:title="@string/allow_secure_capture_title"
++            android:summary="@string/allow_secure_capture_summary"
++            settings:controller="com.android.settings.display.AllowSecureCapturePreferenceController" />
++
+         <!-- Prevent accidental wake-up -->
+         <lineageos.preference.LineageSystemSettingSwitchPreference
+             android:key="proximity_on_wake"
+diff -ruN a/src/com/android/settings/display/AllowSecureCapturePreferenceController.java b/src/com/android/settings/display/AllowSecureCapturePreferenceController.java
+--- a/src/com/android/settings/display/AllowSecureCapturePreferenceController.java	1970-01-01 00:00:00.000000000 +0000
++++ b/src/com/android/settings/display/AllowSecureCapturePreferenceController.java	2026-12-21 12:08:18.360311578 +0000
+@@ -0,0 +1,56 @@
++/*
++ * Copyright (C) 2026 BestGSI
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
++ * except in compliance with the License. You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software distributed under the
++ * License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
++ * KIND, either express or implied. See the License for the specific language governing
++ * permissions and limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.Context;
++import android.provider.Settings;
++
++import com.android.settings.R;
++import com.android.settings.core.TogglePreferenceController;
++
++/**
++ * Switch that lets screenshots, screen recording and mirroring work in apps that set
++ * FLAG_SECURE. ON by default. The framework reads Settings.Secure.DISABLE_SECURE_WINDOWS.
++ */
++public class AllowSecureCapturePreferenceController extends TogglePreferenceController {
++
++    private static final String SETTING_KEY = Settings.Secure.DISABLE_SECURE_WINDOWS;
++
++    public AllowSecureCapturePreferenceController(Context context, String preferenceKey) {
++        super(context, preferenceKey);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public boolean isChecked() {
++        // Missing value means ON, same as the framework.
++        return Settings.Secure.getInt(mContext.getContentResolver(), SETTING_KEY, 1) != 0;
++    }
++
++    @Override
++    public boolean setChecked(boolean isChecked) {
++        return Settings.Secure.putInt(mContext.getContentResolver(), SETTING_KEY,
++                isChecked ? 1 : 0);
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_display;
++    }
++}
