@@ -1,0 +1,138 @@
+From 395f155c8ba911a04a41f612c23ff71ac96522c8 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 01:31:34 +0500
+Subject: [PATCH] SystemUI: static QS 3/4-row tiles and show-more footer
+
+---
+ packages/SystemUI/res/values/config.xml        |  2 +-
+ .../qs/composefragment/QSFragmentCompose.kt    | 18 ++++++++----------
+ .../viewmodel/QSFragmentComposeViewModel.kt    |  2 ++
+ .../panels/ui/compose/PaginatedGridLayout.kt   | 18 ++----------------
+ .../systemui/qs/panels/ui/compose/TileGrid.kt  |  4 +++-
+ 5 files changed, 16 insertions(+), 28 deletions(-)
+
+diff --git a/packages/SystemUI/res/values/config.xml b/packages/SystemUI/res/values/config.xml
+index 32a9fa7bd..fb4da3435 100644
+--- a/packages/SystemUI/res/values/config.xml
++++ b/packages/SystemUI/res/values/config.xml
+@@ -80,7 +80,7 @@
+ 
+     <!-- The default tiles to display in QuickSettings-->
+     <string name="quick_settings_tiles_default" translatable="false">
+-        internet,bt,airplane,flashlight,dnd,sound,rotation,dark,location,battery,cast
++        internet,bt,airplane,flashlight,dnd,sound,rotation,dark,location,battery,cast,cameratoggle,mictoggle,screenrecord,hotspot
+     </string>
+ 
+     <!-- The default tiles to display in QuickSettings after the internet tile split-->
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+index 69b13863d..f9b472630 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+@@ -877,6 +877,7 @@ constructor(
+                                         viewModel = containerViewModel.tileGridViewModel,
+                                         modifier = Modifier.fillMaxWidth(),
+                                         listening = isListening,
++                                        maxTiles = if (viewModel.showMoreTiles) null else 11,
+                                     )
+                                 }
+                             }
+@@ -908,13 +909,18 @@ constructor(
+                                     ) {
+                                         TextButton(
+                                             onClick = {
+-                                                viewModel.collapseExpandAccessibilityAction?.run()
++                                                viewModel.showMoreTiles = !viewModel.showMoreTiles
+                                             }
+                                         ) {
+                                             Text(
+                                                 text =
+                                                     stringResource(
+-                                                        id = R.string.quick_settings_show_fewer
++                                                        id =
++                                                            if (viewModel.showMoreTiles) {
++                                                                R.string.quick_settings_show_fewer
++                                                            } else {
++                                                                R.string.quick_settings_show_more
++                                                            }
+                                                     )
+                                             )
+                                         }
+@@ -924,14 +930,6 @@ constructor(
+                         }
+                     }
+                 }
+-                QuickSettingsTheme {
+-                    Element(
+-                        Elements.FooterActions,
+-                        Modifier.sysuiResTag(ResIdTags.qsFooterActions),
+-                    ) {
+-                        FooterActions(viewModel = viewModel.footerActionsViewModel)
+-                    }
+-                }
+             }
+             Spacer(Modifier.height { bottomContentPadding }.fillMaxWidth())
+         }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
+index d392c4cd7..ac011619a 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
+@@ -152,6 +152,8 @@ constructor(
+ 
+     var isVolumeSliderMode by mutableStateOf(false)
+ 
++    var showMoreTiles by mutableStateOf(false)
++
+     var isQsVisible by mutableStateOf(false)
+ 
+     val isQsVisibleAndAnyShadeExpanded: Boolean
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/PaginatedGridLayout.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/PaginatedGridLayout.kt
+index b82d25972..cb5ee314c 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/PaginatedGridLayout.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/PaginatedGridLayout.kt
+@@ -190,21 +190,7 @@ private fun FooterBar(
+         verticalAlignment = Alignment.CenterVertically,
+         horizontalArrangement = spacedBy(8.dp),
+     ) {
+-        Row(Modifier.weight(1f)) {
+-            BuildNumber(viewModelFactory = buildNumberViewModelFactory)
+-            Spacer(modifier = Modifier.weight(1f))
+-        }
+-        PagerDots(
+-            pagerState = pagerState,
+-            activeColor = MaterialTheme.colorScheme.onSurfaceVariant,
+-            nonActiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .5f),
+-            modifier = Modifier.wrapContentWidth(),
+-            showArrows = showArrowsInPager,
+-            clickToCyclePages = !showArrowsInPager,
+-        )
+-        Row(Modifier.weight(1f)) {
+-            Spacer(modifier = Modifier.weight(1f))
+-            EditModeButton(viewModel = editButtonViewModel, isVisible = isVisible())
+-        }
++        Spacer(modifier = Modifier.weight(1f))
++        EditModeButton(viewModel = editButtonViewModel, isVisible = isVisible())
+     }
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/TileGrid.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/TileGrid.kt
+index aebcc1c78..98ee3c843 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/TileGrid.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/TileGrid.kt
+@@ -32,12 +32,14 @@ fun ContentScope.TileGrid(
+     modifier: Modifier = Modifier,
+     listening: () -> Boolean = { true },
+     enableRevealEffect: Boolean = false,
++    maxTiles: Int? = null,
+ ) {
+     val gridLayout = viewModel.gridLayout
+     val tiles = viewModel.tileViewModels
++    val cappedTiles = maxTiles?.let { tiles.take(it) } ?: tiles
+     with(gridLayout) {
+         TileGrid(
+-            tiles = tiles,
++            tiles = cappedTiles,
+             modifier = modifier,
+             listening = listening,
+             enableRevealEffect = enableRevealEffect,
+-- 
+2.43.0
+
