@@ -1,0 +1,177 @@
+From 3530319d5a55b5361f2745397476c92e04ea57ea Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 17:56:30 +0800
+Subject: [PATCH 37/38] SystemUI: resize the back gesture arrow
+
+---
+ packages/SystemUI/res/values/dimens.xml       | 10 +--
+ .../navigationbar/gestural/BackPanel.kt       | 68 ++++++-------------
+ 2 files changed, 27 insertions(+), 51 deletions(-)
+
+diff --git a/packages/SystemUI/res/values/dimens.xml b/packages/SystemUI/res/values/dimens.xml
+index e3bd83251..9ae3f7d4d 100644
+--- a/packages/SystemUI/res/values/dimens.xml
++++ b/packages/SystemUI/res/values/dimens.xml
+@@ -60,7 +60,7 @@
+     <dimen name="navigation_edge_action_deactivation_drag_threshold">32dp</dimen>
+ 
+     <!-- The thickness of the arrow -->
+-    <dimen name="navigation_edge_arrow_thickness">4dp</dimen>
++    <dimen name="navigation_edge_arrow_thickness">2.5dp</dimen>
+ 
+     <!-- entry state -->
+     <item name="navigation_edge_entry_scale" format="float" type="dimen">0.98</item>
+@@ -96,8 +96,8 @@
+     <dimen name="navigation_edge_active_edge_corners">24dp</dimen>
+     <dimen name="navigation_edge_active_far_corners">24dp</dimen>
+     <item name="navigation_edge_active_arrow_alpha" format="float" type="dimen">1.0</item>
+-    <dimen name="navigation_edge_active_arrow_length">6.4dp</dimen>
+-    <dimen name="navigation_edge_active_arrow_height">7.2dp</dimen>
++    <dimen name="navigation_edge_active_arrow_length">8dp</dimen>
++    <dimen name="navigation_edge_active_arrow_height">9dp</dimen>
+ 
+     <!-- committed -->
+     <item name="navigation_edge_committed_scale" format="float" type="dimen">0.85</item>
+@@ -116,8 +116,8 @@
+     <dimen name="navigation_edge_stretch_edge_corners">24dp</dimen>
+     <dimen name="navigation_edge_stretch_far_corners">24dp</dimen>
+     <item name="navigation_edge_strech_arrow_alpha" format="float" type="dimen">1.0</item>
+-    <dimen name="navigation_edge_stretched_arrow_length">5.6dp</dimen>
+-    <dimen name="navigation_edge_stretched_arrow_height">8dp</dimen>
++    <dimen name="navigation_edge_stretched_arrow_length">7dp</dimen>
++    <dimen name="navigation_edge_stretched_arrow_height">10dp</dimen>
+ 
+     <dimen name="navigation_edge_cancelled_arrow_length">12dp</dimen>
+     <dimen name="navigation_edge_cancelled_arrow_height">0dp</dimen>
+diff --git a/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/BackPanel.kt b/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/BackPanel.kt
+index 76f7b994e..e7bd1d33b 100644
+--- a/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/BackPanel.kt
++++ b/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/BackPanel.kt
+@@ -1,8 +1,8 @@
+ package com.android.systemui.navigationbar.gestural
+ 
+ import android.content.Context
+-import android.content.res.Configuration
+ import android.graphics.Canvas
++import android.graphics.Color
+ import android.graphics.Paint
+ import android.graphics.Path
+ import android.graphics.RectF
+@@ -16,6 +16,9 @@ import com.android.systemui.navigationbar.gestural.BackPanelController.DelayedOn
+ 
+ private const val TAG = "BackPanel"
+ private const val DEBUG = false
++private const val SHADOW_RADIUS_DP = 3f
++private const val SHADOW_OFFSET_DP = 0.5f
++private const val SHADOW_ALPHA = 140
+ 
+ class BackPanel(context: Context, private val latencyTracker: LatencyTracker) : View(context) {
+ 
+@@ -30,6 +33,7 @@ class BackPanel(context: Context, private val latencyTracker: LatencyTracker) :
+     // Arrow color and shape
+     private val arrowPath = Path()
+     private val arrowPaint = Paint()
++    private val density = context.resources.displayMetrics.density
+ 
+     // Arrow background color and shape
+     private var arrowBackgroundRect = RectF()
+@@ -152,27 +156,8 @@ class BackPanel(context: Context, private val latencyTracker: LatencyTracker) :
+     internal fun updateArrowPaint(arrowThickness: Float) {
+         arrowPaint.strokeWidth = arrowThickness
+ 
+-        val isDeviceInNightTheme =
+-            resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+-                Configuration.UI_MODE_NIGHT_YES
+-
+-        arrowPaint.color =
+-            context.getColor(
+-                if (isDeviceInNightTheme) {
+-                    com.android.internal.R.color.materialColorOnSecondaryContainer
+-                } else {
+-                    com.android.internal.R.color.materialColorOnSecondaryFixed
+-                }
+-            )
+-
+-        arrowBackgroundPaint.color =
+-            context.getColor(
+-                if (isDeviceInNightTheme) {
+-                    com.android.internal.R.color.materialColorSecondaryContainer
+-                } else {
+-                    com.android.internal.R.color.materialColorSecondaryFixedDim
+-                }
+-            )
++        // BestGSI: white arrow, no background. The shadow is applied in onDraw.
++        arrowPaint.color = Color.WHITE
+     }
+ 
+     inner class AnimatedFloat(
+@@ -282,7 +267,9 @@ class BackPanel(context: Context, private val latencyTracker: LatencyTracker) :
+         visibility = GONE
+         arrowPaint.apply {
+             style = Paint.Style.STROKE
+-            strokeCap = Paint.Cap.SQUARE
++            isAntiAlias = true
++            strokeCap = Paint.Cap.ROUND
++            strokeJoin = Paint.Join.ROUND
+         }
+         arrowBackgroundPaint.apply {
+             style = Paint.Style.FILL
+@@ -458,9 +445,6 @@ class BackPanel(context: Context, private val latencyTracker: LatencyTracker) :
+     override fun hasOverlappingRendering() = false
+ 
+     override fun onDraw(canvas: Canvas) {
+-        val edgeCorner = backgroundEdgeCornerRadius.pos
+-        val farCorner = backgroundFarCornerRadius.pos
+-        val halfHeight = backgroundHeight.pos / 2
+         val canvasWidth = width
+         val backgroundWidth = backgroundWidth.pos
+         val scalePivotX = scalePivotX.pos
+@@ -473,25 +457,6 @@ class BackPanel(context: Context, private val latencyTracker: LatencyTracker) :
+ 
+         canvas.scale(scale.pos, scale.pos, scalePivotX, 0f)
+ 
+-        val arrowBackground =
+-            arrowBackgroundRect
+-                .apply {
+-                    left = 0f
+-                    top = -halfHeight
+-                    right = backgroundWidth
+-                    bottom = halfHeight
+-                }
+-                .toPathWithRoundCorners(
+-                    topLeft = edgeCorner,
+-                    bottomLeft = edgeCorner,
+-                    topRight = farCorner,
+-                    bottomRight = farCorner,
+-                )
+-        canvas.drawPath(
+-            arrowBackground,
+-            arrowBackgroundPaint.apply { alpha = (255 * backgroundAlpha.pos).toInt() },
+-        )
+-
+         val dx = arrowLength.pos
+         val dy = arrowHeight.pos
+ 
+@@ -513,7 +478,18 @@ class BackPanel(context: Context, private val latencyTracker: LatencyTracker) :
+ 
+         val arrowPath = calculateArrowPath(dx = dx, dy = dy)
+         val arrowPaint =
+-            arrowPaint.apply { alpha = (255 * min(arrowAlpha.pos, backgroundAlpha.pos)).toInt() }
++            arrowPaint.apply {
++                val visibility = min(arrowAlpha.pos, backgroundAlpha.pos)
++                alpha = (255 * visibility).toInt()
++                // Soft shadow so the white arrow stays readable on light screens. It fades
++                // together with the arrow.
++                setShadowLayer(
++                    SHADOW_RADIUS_DP * density,
++                    0f,
++                    SHADOW_OFFSET_DP * density,
++                    Color.argb((SHADOW_ALPHA * visibility).toInt(), 0, 0, 0),
++                )
++            }
+         if (isLeftPanel) {
+             canvas.scale(-1f, 1f, dx / 2f, dy / 2f)
+         }
+-- 
+2.43.0
+
