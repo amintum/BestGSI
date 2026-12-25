@@ -1,0 +1,73 @@
+From 53d1dfd7fd99edcab9bae89f91cf61ce0b89ded4 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 23:12:43 +0500
+Subject: [PATCH] Launcher3: keep wallpaper sharp behind recents
+
+Disable the fallback recents overview depth and use a light scrim in
+both themes, so there is no blur or dark dim behind the recents cards.
+---
+ .../src/com/android/quickstep/fallback/RecentsState.kt | 10 +++-------
+ res/values/styles.xml                                  |  8 ++++----
+ 2 files changed, 7 insertions(+), 11 deletions(-)
+
+diff --git a/quickstep/src/com/android/quickstep/fallback/RecentsState.kt b/quickstep/src/com/android/quickstep/fallback/RecentsState.kt
+index 33d5f5c..98f7c54 100644
+--- a/quickstep/src/com/android/quickstep/fallback/RecentsState.kt
++++ b/quickstep/src/com/android/quickstep/fallback/RecentsState.kt
+@@ -215,12 +215,8 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
+             )
+ 
+         override fun getDepth(context: ActivityContext) =
+-            if (
+-                DesktopVisibilityController.INSTANCE.get(context.asContext())
+-                    .isInDesktopMode(context.asContext().displayId)
+-            )
+-                DEPTH_0_PERCENT
+-            else DEPTH_70_PERCENT
++            // BestGSI: no blur, the wallpaper stays sharp behind the recents cards.
++            DEPTH_0_PERCENT
+     }
+ 
+     private class BgLauncherState(id: Int, flags: Int) : RecentsState(id, flags) {
+@@ -328,7 +324,7 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
+         @JvmField val HIDDEN: RecentsState = HiddenState(HIDDEN_ORDINAL, flags = 0)
+ 
+         private val SYSTEM_OVERVIEW_BLUR_ENABLED =
+-            SystemProperties.getBoolean("ro.launcher.depth.overview", true)
++            SystemProperties.getBoolean("ro.launcher.depth.overview", false)
+ 
+         /** Returns the corresponding RecentsState from ordinal provided */
+         @JvmStatic fun stateFromOrdinal(ordinal: Int) = sAllStates[ordinal]!!
+diff --git a/res/values/styles.xml b/res/values/styles.xml
+index aaea321..3a9bf91 100644
+--- a/res/values/styles.xml
++++ b/res/values/styles.xml
+@@ -83,10 +83,10 @@
+         <item name="workspaceSurfaceColor">@color/workspace_surface_color</item>
+         <item name="dropTargetHoverTextColor">@color/drop_target_hover_text_color_light</item>
+         <item name="dropTargetHoverButtonColor">@color/drop_target_hover_button_color_light</item>
+-        <item name="overviewScrimColorFallback">@color/overview_scrim</item>
++        <item name="overviewScrimColorFallback">#33000000</item>
+         <item name="overviewScrimForegroundPrimaryBlur">@color/overview_scrim_foreground_primary</item>
+         <item name="overviewScrimForegroundSecondaryBlur">@color/overview_scrim_foreground_secondary</item>
+-        <item name="overviewScrimColorBlur">#80FFFFFF</item>
++        <item name="overviewScrimColorBlur">#33000000</item>
+         <item name="preloadIconAccentColor">@color/preload_icon_accent_color_light</item>
+         <item name="preloadIconBackgroundColor">@color/preload_icon_background_color_light</item>
+         <item name="android:windowTranslucentStatus">false</item>
+@@ -150,10 +150,10 @@
+         <item name="isMainColorDark">true</item>
+         <item name="loadingIconColor">#99FFFFFF</item>
+         <item name="iconOnlyShortcutColor">#B3FFFFFF</item>
+-        <item name="overviewScrimColorFallback">@color/overview_scrim_dark</item>
++        <item name="overviewScrimColorFallback">#33000000</item>
+         <item name="overviewScrimForegroundPrimaryBlur">@color/overview_scrim_foreground_primary_dark</item>
+         <item name="overviewScrimForegroundSecondaryBlur">@color/overview_scrim_foreground_secondary_dark</item>
+-        <item name="overviewScrimColorBlur">#80000000</item>
++        <item name="overviewScrimColorBlur">#33000000</item>
+         <item name="preloadIconAccentColor">@color/preload_icon_accent_color_dark</item>
+         <item name="preloadIconBackgroundColor">@color/preload_icon_background_color_dark</item>
+     </style>
+-- 
+2.43.0
+
