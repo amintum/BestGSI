@@ -1,0 +1,131 @@
+From 2664f7533dc9f267a1306d866a234f4390d329a2 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 22:34:19 +0500
+Subject: [PATCH] SystemUI: add show more/fewer buttons to QS
+
+---
+ packages/SystemUI/res/values/cm_strings.xml   |  4 ++
+ .../qs/composefragment/QSFragmentCompose.kt   | 46 +++++++++++++++++++
+ 2 files changed, 50 insertions(+)
+
+diff --git a/packages/SystemUI/res/values/cm_strings.xml b/packages/SystemUI/res/values/cm_strings.xml
+index 9109e86e7..488a5f081 100644
+--- a/packages/SystemUI/res/values/cm_strings.xml
++++ b/packages/SystemUI/res/values/cm_strings.xml
+@@ -76,6 +76,10 @@
+     <string name="accessibility_quick_settings_sound_off">Sound off.</string>
+     <string name="accessibility_quick_settings_sound_on">Sound on.</string>
+ 
++    <!-- Quick Settings show more / show fewer -->
++    <string name="quick_settings_show_more">show more</string>
++    <string name="quick_settings_show_fewer">show fewer</string>
++
+     <!-- Heads up QS tile -->
+     <string name="quick_settings_heads_up_label">Heads up</string>
+     <string name="accessibility_quick_settings_heads_up_off">Heads up off.</string>
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+index a769175b8..f7655dcf3 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+@@ -53,6 +53,8 @@ import androidx.compose.foundation.layout.systemBars
+ import androidx.compose.foundation.layout.windowInsetsBottomHeight
+ import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.DisposableEffect
+@@ -789,6 +791,25 @@ constructor(
+                             tiles = Tiles,
+                             media = Media,
+                             mediaInRow = viewModel.qqsMediaInRow,
++                            expandButton = {
++                                Box(
++                                    modifier = Modifier.fillMaxWidth(),
++                                    contentAlignment = Alignment.Center,
++                                ) {
++                                    TextButton(
++                                        onClick = {
++                                            viewModel.collapseExpandAccessibilityAction?.run()
++                                        }
++                                    ) {
++                                        Text(
++                                            text =
++                                                stringResource(
++                                                    id = R.string.quick_settings_show_more
++                                                )
++                                        )
++                                    }
++                                }
++                            },
+                         )
+                     }
+                 }
+@@ -917,6 +938,25 @@ constructor(
+                                 tiles = TileGrid,
+                                 media = Media,
+                                 mediaInRow = viewModel.qsMediaInRow,
++                                expandButton = {
++                                    Box(
++                                        modifier = Modifier.fillMaxWidth(),
++                                        contentAlignment = Alignment.Center,
++                                    ) {
++                                        TextButton(
++                                            onClick = {
++                                                viewModel.collapseExpandAccessibilityAction?.run()
++                                            }
++                                        ) {
++                                            Text(
++                                                text =
++                                                    stringResource(
++                                                        id = R.string.quick_settings_show_fewer
++                                                    )
++                                            )
++                                        }
++                                    }
++                                },
+                             )
+                         }
+                     }
+@@ -1450,6 +1490,7 @@ fun QuickQuickSettingsLayout(
+     tiles: @Composable () -> Unit,
+     media: @Composable () -> Unit,
+     mediaInRow: Boolean,
++    expandButton: @Composable () -> Unit = {},
+ ) {
+     val brightnessSettings = rememberQsBrightnessSettings()
+     val sliderAtTop = brightnessSettings.sliderAtTop
+@@ -1468,8 +1509,10 @@ fun QuickQuickSettingsLayout(
+                 Box(modifier = Modifier.weight(1f)) { tiles() }
+                 Box(modifier = Modifier.weight(1f)) { media() }
+             }
++            expandButton()
+         } else {
+             tiles()
++            expandButton()
+             media()
+         }
+ 
+@@ -1487,6 +1530,7 @@ fun QuickSettingsLayout(
+     tiles: @Composable () -> Unit,
+     media: @Composable () -> Unit,
+     mediaInRow: Boolean,
++    expandButton: @Composable () -> Unit = {},
+ ) {
+     val brightnessSettings = rememberQsBrightnessSettings()
+     val sliderAtTop = brightnessSettings.sliderAtTop
+@@ -1508,8 +1552,10 @@ fun QuickSettingsLayout(
+                 Box(modifier = Modifier.weight(1f)) { tiles() }
+                 Box(modifier = Modifier.weight(1f)) { media() }
+             }
++            expandButton()
+         } else {
+             tiles()
++            expandButton()
+             if (showSlider != 0 && !sliderAtTop) {
+                 brightness()
+             }
+-- 
+2.43.0
+
