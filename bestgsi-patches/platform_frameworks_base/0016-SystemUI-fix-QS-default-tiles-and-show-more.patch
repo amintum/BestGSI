@@ -1,0 +1,673 @@
+From 8e461cf750f4f1a6092b81cc4f1fc38f3b168a4b Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 06:34:35 +0500
+Subject: [PATCH] SystemUI: fix QS default tiles and show-more rows
+
+---
+ packages/SystemUI/res/values/cm_strings.xml   |   5 -
+ packages/SystemUI/res/values/config.xml       |   4 +-
+ .../android/systemui/lineage/LineageModule.kt |  23 ---
+ .../qs/composefragment/QSFragmentCompose.kt   |  77 ++++++---
+ .../viewmodel/QSFragmentComposeViewModel.kt   |   2 +
+ .../repository/DefaultLargeTilesRepository.kt |   7 +-
+ .../repository/QSPreferencesRepository.kt     |  20 ++-
+ .../qs/panels/ui/compose/GridLayout.kt        |   2 +
+ .../panels/ui/compose/PaginatedGridLayout.kt  |  33 ++--
+ .../systemui/qs/panels/ui/compose/TileGrid.kt |   8 +-
+ .../infinitegrid/InfiniteGridLayout.kt        |  17 +-
+ .../data/repository/UserTileSpecRepository.kt |  22 ++-
+ .../android/systemui/qs/tiles/SoundTile.java  | 153 ------------------
+ 13 files changed, 141 insertions(+), 232 deletions(-)
+ delete mode 100644 packages/SystemUI/src/com/android/systemui/qs/tiles/SoundTile.java
+
+diff --git a/packages/SystemUI/res/values/cm_strings.xml b/packages/SystemUI/res/values/cm_strings.xml
+index 488a5f081..99bb46163 100644
+--- a/packages/SystemUI/res/values/cm_strings.xml
++++ b/packages/SystemUI/res/values/cm_strings.xml
+@@ -71,11 +71,6 @@
+     <string name="accessibility_quick_settings_caffeine_off">Caffeine off.</string>
+     <string name="accessibility_quick_settings_caffeine_on">Caffeine on.</string>
+ 
+-    <!-- Sound QS tile -->
+-    <string name="quick_settings_sound_label">Sound</string>
+-    <string name="accessibility_quick_settings_sound_off">Sound off.</string>
+-    <string name="accessibility_quick_settings_sound_on">Sound on.</string>
+-
+     <!-- Quick Settings show more / show fewer -->
+     <string name="quick_settings_show_more">show more</string>
+     <string name="quick_settings_show_fewer">show fewer</string>
+diff --git a/packages/SystemUI/res/values/config.xml b/packages/SystemUI/res/values/config.xml
+index fb4da3435..ef1476593 100644
+--- a/packages/SystemUI/res/values/config.xml
++++ b/packages/SystemUI/res/values/config.xml
+@@ -80,7 +80,7 @@
+ 
+     <!-- The default tiles to display in QuickSettings-->
+     <string name="quick_settings_tiles_default" translatable="false">
+-        internet,bt,airplane,flashlight,dnd,sound,rotation,dark,location,battery,cast,cameratoggle,mictoggle,screenrecord,hotspot
++        internet,bt,airplane,dnd,custom(com.android.systemui.screenshottile/com.android.systemui.screenshottile.ScreenshotTileService),flashlight,rotation,mictoggle,cameratoggle,location,hotspot,dark,battery,inversion
+     </string>
+ 
+     <!-- The default tiles to display in QuickSettings after the internet tile split-->
+@@ -107,7 +107,7 @@
+ 
+     <!-- Tiles native to System UI. Order should match "quick_settings_tiles_default" -->
+     <string name="quick_settings_tiles_stock" translatable="false">
+-        internet,wifi,bt,flashlight,dnd,modes_dnd,alarm,airplane,nfc,controls,wallet,rotation,battery,cast,screenrecord,mictoggle,cameratoggle,location,hotspot,inversion,saver,dark,work,night,reverse,reduce_brightness,qr_code_scanner,onehanded,color_correction,font_scaling,record_issue,hearing_devices,notes,desktopeffects,cell,ambient_display,aod,caffeine,heads_up,powershare,profiles,reading_mode,sound,sync,usb_tether,vpn
++        internet,wifi,bt,flashlight,dnd,modes_dnd,alarm,airplane,nfc,controls,wallet,rotation,battery,cast,screenrecord,mictoggle,cameratoggle,location,hotspot,inversion,saver,dark,work,night,reverse,reduce_brightness,qr_code_scanner,onehanded,color_correction,font_scaling,record_issue,hearing_devices,notes,desktopeffects,cell,ambient_display,aod,caffeine,heads_up,powershare,profiles,reading_mode,sync,usb_tether,vpn
+     </string>
+ 
+     <!-- The tiles to display in QuickSettings -->
+diff --git a/packages/SystemUI/src/com/android/systemui/lineage/LineageModule.kt b/packages/SystemUI/src/com/android/systemui/lineage/LineageModule.kt
+index b0c251f7d..b0c97f7ee 100644
+--- a/packages/SystemUI/src/com/android/systemui/lineage/LineageModule.kt
++++ b/packages/SystemUI/src/com/android/systemui/lineage/LineageModule.kt
+@@ -29,7 +29,6 @@ import com.android.systemui.qs.tiles.HeadsUpTile
+ import com.android.systemui.qs.tiles.PowerShareTile
+ import com.android.systemui.qs.tiles.ProfilesTile
+ import com.android.systemui.qs.tiles.ReadingModeTile
+-import com.android.systemui.qs.tiles.SoundTile
+ import com.android.systemui.qs.tiles.SyncTile
+ import com.android.systemui.qs.tiles.UsbTetherTile
+ import com.android.systemui.qs.tiles.VpnTile
+@@ -94,12 +93,6 @@ interface LineageModule {
+     @StringKey(ReadingModeTile.TILE_SPEC)
+     fun bindReadingModeTile(readingModeTile: ReadingModeTile): QSTileImpl<*>
+ 
+-    /** Inject SoundTile into tileMap in QSModule */
+-    @Binds
+-    @IntoMap
+-    @StringKey(SoundTile.TILE_SPEC)
+-    fun bindSoundTile(soundTile: SoundTile): QSTileImpl<*>
+-
+     /** Inject SyncTile into tileMap in QSModule */
+     @Binds
+     @IntoMap
+@@ -126,7 +119,6 @@ interface LineageModule {
+         const val POWERSHARE_TILE_SPEC = "powershare"
+         const val PROFILES_TILE_SPEC = "profiles"
+         const val READING_MODE_TILE_SPEC = "reading_mode"
+-        const val SOUND_TILE_SPEC = "sound"
+         const val SYNC_TILE_SPEC = "sync"
+         const val USB_TETHER_TILE_SPEC = "usb_tether"
+         const val VPN_TILE_SPEC = "vpn"
+@@ -236,21 +228,6 @@ interface LineageModule {
+                 category = TileCategory.DISPLAY,
+             )
+ 
+-        @Provides
+-        @IntoMap
+-        @StringKey(SOUND_TILE_SPEC)
+-        fun provideSoundTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
+-            QSTileConfig(
+-                tileSpec = TileSpec.create(SOUND_TILE_SPEC),
+-                uiConfig =
+-                    QSTileUIConfig.Resource(
+-                        iconRes = R.drawable.ic_volume_media,
+-                        labelRes = R.string.quick_settings_sound_label
+-                    ),
+-                instanceId = uiEventLogger.getNewInstanceId(),
+-                category = TileCategory.UTILITIES,
+-            )
+-
+         @Provides
+         @IntoMap
+         @StringKey(SYNC_TILE_SPEC)
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+index c65a7f48b..832ee2f36 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.offset
+ import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.requiredHeight
+ import androidx.compose.foundation.layout.requiredHeightIn
+ import androidx.compose.foundation.layout.systemBars
+ import androidx.compose.foundation.layout.width
+@@ -130,6 +131,7 @@ import com.android.systemui.dump.DumpManager
+ import com.android.systemui.initOnBackPressedDispatcherOwner
+ import com.android.systemui.keyboard.shortcut.ui.composable.InteractionsConfig
+ import com.android.systemui.keyboard.shortcut.ui.composable.ProvideShortcutHelperIndication
++import com.android.systemui.lifecycle.rememberViewModel
+ import com.android.systemui.lifecycle.repeatWhenAttached
+ import com.android.systemui.lifecycle.setSnapshotBinding
+ import com.android.systemui.log.table.TableLogBuffer
+@@ -155,6 +157,7 @@ import com.android.systemui.qs.panels.shared.model.QSFragmentComposeClippingTabl
+ import com.android.systemui.qs.panels.ui.compose.EditMode
+ import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
+ import com.android.systemui.qs.panels.ui.compose.TileGrid
++import com.android.systemui.qs.panels.ui.compose.toolbar.EditModeButton
+ import com.android.systemui.qs.shared.ui.QuickSettings.Elements
+ import com.android.systemui.qs.ui.composable.QuickSettingsShade
+ import com.android.systemui.qs.ui.composable.QuickSettingsShade.systemGestureExclusionInShade
+@@ -378,6 +381,7 @@ constructor(
+                     .collect {
+                         if (!it) {
+                             viewModel.containerViewModel.editModeViewModel.stopEditing()
++                            viewModel.showMoreTiles = false
+                         }
+                     }
+             }
+@@ -877,7 +881,54 @@ constructor(
+                                         viewModel = containerViewModel.tileGridViewModel,
+                                         modifier = Modifier.fillMaxWidth(),
+                                         listening = isListening,
+-                                        maxTiles = if (viewModel.showMoreTiles) null else 11,
++                                        maxRows = if (viewModel.showMoreTiles) null else 3,
++                                        footer = { hasMoreRows ->
++                                            val editButtonViewModel =
++                                                rememberViewModel(
++                                                    traceName =
++                                                        "QSFragmentCompose-editButtonViewModel"
++                                                ) {
++                                                    viewModel.editModeButtonViewModelFactory
++                                                        .create()
++                                                }
++                                            Box(
++                                                modifier =
++                                                    Modifier.fillMaxWidth()
++                                                        .requiredHeight(48.dp)
++                                            ) {
++                                                if (hasMoreRows) {
++                                                    TextButton(
++                                                        onClick = {
++                                                            viewModel.showMoreTiles =
++                                                                !viewModel.showMoreTiles
++                                                        },
++                                                        modifier = Modifier.align(Alignment.Center),
++                                                    ) {
++                                                        Text(
++                                                            text =
++                                                                stringResource(
++                                                                    id =
++                                                                        if (
++                                                                            viewModel
++                                                                                .showMoreTiles
++                                                                        ) {
++                                                                            R.string
++                                                                                .quick_settings_show_fewer
++                                                                        } else {
++                                                                            R.string
++                                                                                .quick_settings_show_more
++                                                                        }
++                                                                )
++                                                        )
++                                                    }
++                                                }
++                                                EditModeButton(
++                                                    viewModel = editButtonViewModel,
++                                                    modifier = Modifier.align(Alignment.CenterEnd),
++                                                    isVisible = isListening(),
++                                                )
++                                            }
++                                        },
+                                     )
+                                 }
+                             }
+@@ -902,30 +953,6 @@ constructor(
+                                 tiles = TileGrid,
+                                 media = Media,
+                                 mediaInRow = viewModel.qsMediaInRow,
+-                                expandButton = {
+-                                    Box(
+-                                        modifier = Modifier.fillMaxWidth(),
+-                                        contentAlignment = Alignment.Center,
+-                                    ) {
+-                                        TextButton(
+-                                            onClick = {
+-                                                viewModel.showMoreTiles = !viewModel.showMoreTiles
+-                                            }
+-                                        ) {
+-                                            Text(
+-                                                text =
+-                                                    stringResource(
+-                                                        id =
+-                                                            if (viewModel.showMoreTiles) {
+-                                                                R.string.quick_settings_show_fewer
+-                                                            } else {
+-                                                                R.string.quick_settings_show_more
+-                                                            }
+-                                                    )
+-                                            )
+-                                        }
+-                                    }
+-                                },
+                             )
+                         }
+                     }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
+index ac011619a..5cb425946 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
+@@ -62,6 +62,7 @@ import com.android.systemui.qs.panels.domain.interactor.TileSquishinessInteracto
+ import com.android.systemui.qs.panels.ui.viewmodel.InFirstPageViewModel
+ import com.android.systemui.qs.panels.ui.viewmodel.MediaInRowInLandscapeViewModel
+ import com.android.systemui.qs.panels.ui.viewmodel.QuickQuickSettingsViewModel
++import com.android.systemui.qs.panels.ui.viewmodel.toolbar.EditModeButtonViewModel
+ import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
+ import com.android.systemui.res.R
+ import com.android.systemui.scene.shared.model.Overlays
+@@ -119,6 +120,7 @@ constructor(
+     private val mediaCarouselInteractor: MediaCarouselInteractor,
+     val mediaViewModelFactory: MediaViewModel.Factory,
+     shadeStatusBarComponentsInteractor: ShadeStatusBarComponentsInteractor,
++    val editModeButtonViewModelFactory: EditModeButtonViewModel.Factory,
+ ) : Dumpable, ExclusiveActivatable() {
+ 
+     val containerViewModel = containerViewModelFactory.create(supportsBrightnessMirroring = true)
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/data/repository/DefaultLargeTilesRepository.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/data/repository/DefaultLargeTilesRepository.kt
+index 9f4d35f60..bf3b6a70b 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/panels/data/repository/DefaultLargeTilesRepository.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/panels/data/repository/DefaultLargeTilesRepository.kt
+@@ -41,11 +41,6 @@ class DefaultLargeTilesRepositoryImpl @Inject constructor(@Main resources: Resou
+                 .map(TileSpec::create)
+                 .toSet()
+         } else {
+-            setOf(
+-                TileSpec.create("internet"),
+-                TileSpec.create("bt"),
+-                TileSpec.create("dnd"),
+-                TileSpec.create("cast"),
+-            )
++            setOf(TileSpec.create("internet"), TileSpec.create("bt"))
+         }
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/data/repository/QSPreferencesRepository.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/data/repository/QSPreferencesRepository.kt
+index 27d901bd7..027b6401b 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/panels/data/repository/QSPreferencesRepository.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/panels/data/repository/QSPreferencesRepository.kt
+@@ -78,9 +78,18 @@ constructor(
+                 val prefs = getSharedPrefs(userInfo.id)
+                 prefs.observe().emitOnStart().map {
+                     val loaded = prefs.getLargeTilesSpecs()
+-                    loaded.migrateInternetTile().also {
++                    val migrated = loaded.migrateInternetTile()
++                    val updated =
++                        if (migrated == OLD_DEFAULT_LARGE_TILES) {
++                            defaultLargeTilesRepository.defaultLargeTiles
++                        } else {
++                            migrated
++                        }
++                    updated.also {
+                         if (loaded != it) {
+-                            logger.logMigration()
++                            if (migrated != it) {
++                                logger.logMigration()
++                            }
+                             writeLargeTileSpecs(it, changeDefault = false)
+                         }
+                     }
+@@ -217,5 +226,12 @@ constructor(
+         private const val LARGE_TILES_DEFAULT_KEY = "large_tiles_default"
+         private const val EDIT_TOOLTIP_SHOWN_KEY = "edit_tooltip_shown"
+         const val FILE_NAME = "quick_settings_prefs"
++        private val OLD_DEFAULT_LARGE_TILES =
++            setOf(
++                TileSpec.create("internet"),
++                TileSpec.create("bt"),
++                TileSpec.create("dnd"),
++                TileSpec.create("cast"),
++            )
+     }
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/GridLayout.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/GridLayout.kt
+index 603700a3a..864ac1ac6 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/GridLayout.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/GridLayout.kt
+@@ -40,6 +40,8 @@ interface GridLayout {
+         modifier: Modifier,
+         listening: () -> Boolean,
+         enableRevealEffect: Boolean,
++        maxRows: Int?,
++        footer: (@Composable (hasMoreRows: Boolean) -> Unit)?,
+     )
+ 
+     @Composable
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/PaginatedGridLayout.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/PaginatedGridLayout.kt
+index cb5ee314c..b08286d59 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/PaginatedGridLayout.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/PaginatedGridLayout.kt
+@@ -68,6 +68,8 @@ constructor(
+         modifier: Modifier,
+         listening: () -> Boolean,
+         enableRevealEffect: Boolean,
++        maxRows: Int?,
++        footer: (@Composable (hasMoreRows: Boolean) -> Unit)?,
+     ) {
+         val viewModel =
+             rememberViewModel(traceName = "PaginatedGridLayout-TileGrid") {
+@@ -78,11 +80,16 @@ constructor(
+                 delegateGridLayout.viewModelFactory.create()
+             }
+ 
+-        val rows = integerResource(R.integer.quick_settings_paginated_grid_num_rows)
+-        val pages =
++        val rows = maxRows ?: Int.MAX_VALUE
++        val allPages =
+             remember(tiles, rows, *delegateGridViewModel.pageKeys) {
+                 delegateGridViewModel.splitIntoPages(tiles, rows)
+             }
++        val pages = if (maxRows != null) allPages.take(1) else allPages
++        val hasMoreRows =
++            remember(tiles, *delegateGridViewModel.pageKeys) {
++                delegateGridViewModel.splitIntoPages(tiles, COLLAPSED_ROWS).size > 1
++            }
+ 
+         val pagerState = rememberPagerState(0) { pages.size }
+ 
+@@ -145,20 +152,28 @@ constructor(
+                         modifier = Modifier,
+                         listening = listening,
+                         enableRevealEffect = false,
++                        maxRows = null,
++                        footer = null,
+                     )
+                 }
+             }
+-            FooterBar(
+-                buildNumberViewModelFactory = viewModel.buildNumberViewModelFactory,
+-                pagerState = pagerState,
+-                showArrowsInPager = viewModel.showArrowsInPagerDots,
+-                editButtonViewModelFactory = viewModel.editModeButtonViewModelFactory,
+-                isVisible = { listening() && layoutState.isIdle() },
+-            )
++            if (footer != null) {
++                footer(hasMoreRows)
++            } else {
++                FooterBar(
++                    buildNumberViewModelFactory = viewModel.buildNumberViewModelFactory,
++                    pagerState = pagerState,
++                    showArrowsInPager = viewModel.showArrowsInPagerDots,
++                    editButtonViewModelFactory = viewModel.editModeButtonViewModelFactory,
++                    isVisible = { listening() && layoutState.isIdle() },
++                )
++            }
+         }
+     }
+ }
+ 
++private const val COLLAPSED_ROWS = 3
++
+ private object Dimensions {
+     val FooterHeight = 48.dp
+     val InterPageSpacing = 16.dp
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/TileGrid.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/TileGrid.kt
+index 98ee3c843..5cda0bbd7 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/TileGrid.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/TileGrid.kt
+@@ -32,17 +32,19 @@ fun ContentScope.TileGrid(
+     modifier: Modifier = Modifier,
+     listening: () -> Boolean = { true },
+     enableRevealEffect: Boolean = false,
+-    maxTiles: Int? = null,
++    maxRows: Int? = null,
++    footer: (@Composable (hasMoreRows: Boolean) -> Unit)? = null,
+ ) {
+     val gridLayout = viewModel.gridLayout
+     val tiles = viewModel.tileViewModels
+-    val cappedTiles = maxTiles?.let { tiles.take(it) } ?: tiles
+     with(gridLayout) {
+         TileGrid(
+-            tiles = cappedTiles,
++            tiles = tiles,
+             modifier = modifier,
+             listening = listening,
+             enableRevealEffect = enableRevealEffect,
++            maxRows = maxRows,
++            footer = footer,
+         )
+     }
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/InfiniteGridLayout.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/InfiniteGridLayout.kt
+index c152be66d..81f6c71da 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/InfiniteGridLayout.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/InfiniteGridLayout.kt
+@@ -72,6 +72,8 @@ constructor(
+         modifier: Modifier,
+         listening: () -> Boolean,
+         enableRevealEffect: Boolean,
++        maxRows: Int?,
++        footer: (@Composable (hasMoreRows: Boolean) -> Unit)?,
+     ) {
+         val viewModel =
+             rememberViewModel(traceName = "InfiniteGridLayout.TileGrid") {
+@@ -84,13 +86,22 @@ constructor(
+                 textFeedbackContentViewModelFactory.create(context)
+             }
+ 
++        val visibleTiles =
++            if (maxRows != null) {
++                remember(tiles, maxRows, *viewModel.pageKeys) {
++                    viewModel.splitIntoPages(tiles, maxRows).firstOrNull().orEmpty()
++                }
++            } else {
++                tiles
++            }
++
+         val columns = viewModel.columnsWithMediaViewModel.columns
+         val largeTilesSpan = viewModel.columnsWithMediaViewModel.largeSpan
+         val largeTiles by viewModel.iconTilesViewModel.largeTilesState
+         // Tiles or largeTiles may be updated while this is composed, so listen to any changes
+         val sizedTiles =
+-            remember(tiles, largeTiles, largeTilesSpan) {
+-                tiles.map {
++            remember(visibleTiles, largeTiles, largeTilesSpan) {
++                visibleTiles.map {
+                     SizedTileImpl(it, if (largeTiles.contains(it.spec)) largeTilesSpan else 1)
+                 }
+             }
+@@ -134,7 +145,7 @@ constructor(
+             }
+         }
+ 
+-        TileListener(tiles, listening)
++        TileListener(visibleTiles, listening)
+     }
+ 
+     @Composable
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/pipeline/data/repository/UserTileSpecRepository.kt b/packages/SystemUI/src/com/android/systemui/qs/pipeline/data/repository/UserTileSpecRepository.kt
+index 316a326de..512a39667 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/pipeline/data/repository/UserTileSpecRepository.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/pipeline/data/repository/UserTileSpecRepository.kt
+@@ -196,10 +196,11 @@ constructor(
+             }
+             .toTilesList()
+             .run {
+-                migrateInternetTile().also { migrated ->
++                migrateInternetTile().let { migrated ->
+                     if (migrated != this) {
+                         logger.logInternetTileMigrationOnTileLoad(userId)
+                     }
++                    if (migrated == OLD_DEFAULT_TILES) defaultTiles else migrated
+                 }
+             }
+     }
+@@ -287,6 +288,25 @@ constructor(
+         // We want a small buffer in case multiple changes come in at the same time (sometimes
+         // happens in first start. This should be enough to not lose changes.
+         private const val CHANGES_BUFFER_SIZE = 10
++        private val OLD_DEFAULT_TILES =
++            listOf(
++                    "internet",
++                    "bt",
++                    "airplane",
++                    "flashlight",
++                    "dnd",
++                    "sound",
++                    "rotation",
++                    "dark",
++                    "location",
++                    "battery",
++                    "cast",
++                    "cameratoggle",
++                    "mictoggle",
++                    "screenrecord",
++                    "hotspot",
++                )
++                .map(TileSpec::create)
+ 
+         private fun String.toTilesList() = TilesSettingConverter.toTilesList(this)
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/tiles/SoundTile.java b/packages/SystemUI/src/com/android/systemui/qs/tiles/SoundTile.java
+deleted file mode 100644
+index 63b7ac5a6..000000000
+--- a/packages/SystemUI/src/com/android/systemui/qs/tiles/SoundTile.java
++++ /dev/null
+@@ -1,153 +0,0 @@
+-/*
+- * Copyright (C) 2026 The LineageOS Project
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-package com.android.systemui.qs.tiles;
+-
+-import static com.android.internal.logging.MetricsLogger.VIEW_UNKNOWN;
+-
+-import android.content.BroadcastReceiver;
+-import android.content.Context;
+-import android.content.Intent;
+-import android.content.IntentFilter;
+-import android.media.AudioManager;
+-import android.os.Handler;
+-import android.os.Looper;
+-import android.provider.Settings;
+-import android.service.quicksettings.Tile;
+-
+-import androidx.annotation.Nullable;
+-
+-import com.android.internal.logging.MetricsLogger;
+-import com.android.systemui.animation.Expandable;
+-import com.android.systemui.dagger.qualifiers.Background;
+-import com.android.systemui.dagger.qualifiers.Main;
+-import com.android.systemui.plugins.ActivityStarter;
+-import com.android.systemui.plugins.FalsingManager;
+-import com.android.systemui.plugins.qs.QSTile.BooleanState;
+-import com.android.systemui.plugins.statusbar.StatusBarStateController;
+-import com.android.systemui.qs.QSHost;
+-import com.android.systemui.qs.QsEventLogger;
+-import com.android.systemui.qs.logging.QSLogger;
+-import com.android.systemui.qs.tileimpl.QSTileImpl;
+-import com.android.systemui.res.R;
+-
+-import javax.inject.Inject;
+-
+-/** Quick settings tile: Sound (mute/unmute media). */
+-public class SoundTile extends QSTileImpl<BooleanState> {
+-
+-    public static final String TILE_SPEC = "sound";
+-
+-    private final AudioManager mAudioManager;
+-    private boolean mListening;
+-    private boolean mMuted;
+-
+-    private final BroadcastReceiver mReceiver = new BroadcastReceiver() {
+-        @Override
+-        public void onReceive(Context context, Intent intent) {
+-            refreshState();
+-        }
+-    };
+-
+-    @Inject
+-    public SoundTile(
+-            QSHost host,
+-            QsEventLogger uiEventLogger,
+-            @Background Looper backgroundLooper,
+-            @Main Handler mainHandler,
+-            FalsingManager falsingManager,
+-            MetricsLogger metricsLogger,
+-            StatusBarStateController statusBarStateController,
+-            ActivityStarter activityStarter,
+-            QSLogger qsLogger
+-    ) {
+-        super(host, uiEventLogger, backgroundLooper, mainHandler, falsingManager, metricsLogger,
+-                statusBarStateController, activityStarter, qsLogger);
+-        mAudioManager = mContext.getSystemService(AudioManager.class);
+-        mMuted = mAudioManager.isStreamMute(AudioManager.STREAM_MUSIC);
+-    }
+-
+-    @Override
+-    public BooleanState newTileState() {
+-        return new BooleanState();
+-    }
+-
+-    @Override
+-    protected void handleDestroy() {
+-        super.handleDestroy();
+-        if (mListening) {
+-            handleSetListening(false);
+-        }
+-    }
+-
+-    @Override
+-    public void handleSetListening(boolean listening) {
+-        if (mListening == listening) {
+-            return;
+-        }
+-        mListening = listening;
+-        if (listening) {
+-            IntentFilter filter = new IntentFilter();
+-            filter.addAction(AudioManager.VOLUME_CHANGED_ACTION);
+-            filter.addAction(AudioManager.STREAM_MUTE_CHANGED_ACTION);
+-            mContext.registerReceiver(mReceiver, filter, null, mHandler);
+-        } else {
+-            mContext.unregisterReceiver(mReceiver);
+-        }
+-    }
+-
+-    @Override
+-    protected void handleClick(@Nullable Expandable expandable) {
+-        mMuted = !mAudioManager.isStreamMute(AudioManager.STREAM_MUSIC);
+-        mAudioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+-                mMuted ? AudioManager.ADJUST_MUTE : AudioManager.ADJUST_UNMUTE, 0);
+-        refreshState();
+-    }
+-
+-    @Override
+-    public Intent getLongClickIntent() {
+-        return new Intent(Settings.ACTION_SOUND_SETTINGS);
+-    }
+-
+-    @Override
+-    public CharSequence getTileLabel() {
+-        return mContext.getString(R.string.quick_settings_sound_label);
+-    }
+-
+-    @Override
+-    public int getMetricsCategory() {
+-        return VIEW_UNKNOWN;
+-    }
+-
+-    @Override
+-    protected void handleUpdateState(BooleanState state, Object arg) {
+-        mMuted = mAudioManager.isStreamMute(AudioManager.STREAM_MUSIC);
+-        state.value = !mMuted;
+-        state.icon = maybeLoadResourceIcon(mMuted
+-                ? R.drawable.ic_volume_media_mute
+-                : R.drawable.ic_volume_media);
+-        state.label = mContext.getString(R.string.quick_settings_sound_label);
+-        if (state.value) {
+-            state.contentDescription = mContext.getString(
+-                    R.string.accessibility_quick_settings_sound_on);
+-            state.state = Tile.STATE_ACTIVE;
+-        } else {
+-            state.contentDescription = mContext.getString(
+-                    R.string.accessibility_quick_settings_sound_off);
+-            state.state = Tile.STATE_INACTIVE;
+-        }
+-    }
+-}
+-- 
+2.43.0
+
