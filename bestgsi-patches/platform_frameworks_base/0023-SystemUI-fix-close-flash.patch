@@ -1,0 +1,21 @@
+--- a/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
++++ b/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
+@@ -1912,9 +1912,15 @@
+         }
+         float alpha = 1f;
+         float translationY = 0f;
+-        if (isOnePiecePanel() && expandedHeight > 0) {
+-            alpha = MathUtils.constrainedMap(0f, 1f, 0.1f, 0.6f, mExpandedFraction);
+-            translationY = -(1f - mExpandedFraction) * 0.25f * mView.getHeight();
++        if (isOnePiecePanel()) {
++            if (expandedHeight > 0) {
++                alpha = MathUtils.constrainedMap(0f, 1f, 0.1f, 0.6f, mExpandedFraction);
++                translationY = -(1f - mExpandedFraction) * 0.25f * mView.getHeight();
++            } else {
++                // Fully closed: stay hidden. Resetting to 1 here made the panel flash back.
++                alpha = 0f;
++                translationY = -0.25f * mView.getHeight();
++            }
+         }
+         mNotificationContainerParent.forceHasOverlappingRendering(false);
+         mNotificationContainerParent.setAlpha(alpha);
