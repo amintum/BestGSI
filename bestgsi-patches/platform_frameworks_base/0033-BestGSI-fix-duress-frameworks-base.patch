@@ -1,0 +1,34 @@
+From fc79d76744e031968fd011e8112789c92e0671bb Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 20:02:58 +0800
+Subject: [PATCH 40/40] BestGSI: verify a duplicate owner credential in duress
+ helper
+
+checkCredential() zeroizes credentials received over Binder, so pass a
+copy and keep the original for later use.
+---
+ .../android/server/locksettings/DuressPasswordHelper.java | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/services/core/java/com/android/server/locksettings/DuressPasswordHelper.java b/services/core/java/com/android/server/locksettings/DuressPasswordHelper.java
+index 2ff01d830..4f34edb56 100644
+--- a/services/core/java/com/android/server/locksettings/DuressPasswordHelper.java
++++ b/services/core/java/com/android/server/locksettings/DuressPasswordHelper.java
+@@ -70,8 +70,12 @@ public class DuressPasswordHelper {
+                 throw new IllegalArgumentException("!ownerCredential.isNone()");
+             }
+         } else {
+-            VerifyCredentialResponse response = lockSettingsService.checkCredential(ownerCredential,
+-                    userId, null);
++            // checkCredential() zeroizes credentials that came in over Binder, and the caller
++            // still needs this one afterwards, so verify a copy.
++            final VerifyCredentialResponse response;
++            try (LockscreenCredential copy = ownerCredential.duplicate()) {
++                response = lockSettingsService.checkCredential(copy, userId, null);
++            }
+ 
+             if (!response.isMatched()) {
+                 throw new SecurityException("owner credential verification failed; " + response);
+-- 
+2.43.0
+
