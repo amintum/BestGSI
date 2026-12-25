@@ -1,0 +1,10 @@
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java
+@@ -6892,3 +6892,7 @@
+     @Override
+     protected void dispatchDraw(@NonNull Canvas canvas) {
++        // Unlocked phone shade: the list is drawn inside the QS panel, so draw nothing here.
++        if (mQsContentLimit == Integer.MAX_VALUE) {
++            return;
++        }
+         if (mBlurEffect != null) {
