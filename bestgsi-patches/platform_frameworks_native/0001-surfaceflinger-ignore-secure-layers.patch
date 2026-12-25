@@ -1,0 +1,58 @@
+diff -ruN a/services/surfaceflinger/FrontEnd/LayerLifecycleManager.cpp b/services/surfaceflinger/FrontEnd/LayerLifecycleManager.cpp
+--- a/services/surfaceflinger/FrontEnd/LayerLifecycleManager.cpp	2026-12-21 12:11:49.411165679 +0000
++++ b/services/surfaceflinger/FrontEnd/LayerLifecycleManager.cpp	2026-12-21 12:11:49.438494711 +0000
+@@ -20,6 +20,7 @@
+ #include "LayerLifecycleManager.h"
+ 
+ #include <android-base/logging.h>
++#include <android-base/properties.h>
+ #include <ui/LayerStack.h>
+ 
+ #include "Client.h" // temporarily needed for LayerCreationArgs
+@@ -530,6 +531,11 @@
+         return false;
+     }
+ 
++    // BestGSI: secure layers are ignored when the switch is ON (default).
++    if (android::base::GetBoolProperty("persist.sys.ignore_secure", true)) {
++        return false;
++    }
++
+     auto const [it, newVisit] = visited.insert(layerId);
+     if (!newVisit) {
+         ALOGV("Cycle detected at layer ID %d", layerId);
+diff -ruN a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
+--- a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp	2026-12-21 12:11:49.411111739 +0000
++++ b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp	2026-12-21 12:11:49.438255404 +0000
+@@ -25,6 +25,7 @@
+ 
+ #include <android/gui/ISystemContentPriorityConstants.h>
+ #include <android/gui/Vec2.h>
++#include <android-base/properties.h>
+ #include <common/FlagManager.h>
+ #include <common/trace.h>
+ #include <ftl/small_map.h>
+@@ -49,6 +50,12 @@
+ 
+ namespace {
+ 
++// BestGSI: when ON (default), FLAG_SECURE layers are treated as normal layers, so screenshots,
++// screen recording and mirroring never show black. The Settings switch sets this property.
++bool bestGsiIgnoreSecureLayers() {
++    return android::base::GetBoolProperty("persist.sys.ignore_secure", true);
++}
++
+ float getMaxHdrSdrRatio(float left, float right) {
+     if (left >= 1.f && right >= 1.f) {
+         return std::min(left, right);
+@@ -867,8 +874,8 @@
+     }
+ 
+     if (forceUpdate || snapshot.clientChanges & layer_state_t::eFlagsChanged) {
+-        snapshot.isSecure =
+-                parentSnapshot.isSecure || (requested.flags & layer_state_t::eLayerSecure);
++        snapshot.isSecure = !bestGsiIgnoreSecureLayers() &&
++                (parentSnapshot.isSecure || (requested.flags & layer_state_t::eLayerSecure));
+         snapshot.outputFilter.skipScreenshot = parentSnapshot.outputFilter.skipScreenshot ||
+                 (requested.flags & layer_state_t::eLayerSkipScreenshot);
+         // This may cause a layer to become invisible, removing it from the hierarchy
