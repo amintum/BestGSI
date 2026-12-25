@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 00:00:00 +0000
+Subject: [PATCH] SystemServiceRegistry: guard VirtualizationFrameworkInitializer
+
+The com.android.virt APEX is not activated on some GSI devices, so
+framework-virtualization.jar is absent from the boot classpath. Without
+this guard the static initializer throws NoClassDefFoundError during
+zygote preload and the system zygote dies in a restart loop.
+
+---
+ core/java/android/app/SystemServiceRegistry.java | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/core/java/android/app/SystemServiceRegistry.java b/core/java/android/app/SystemServiceRegistry.java
+index cc0e7b5cb..1aa514ebd 100644
+--- a/core/java/android/app/SystemServiceRegistry.java
++++ b/core/java/android/app/SystemServiceRegistry.java
+@@ -2193,7 +2193,12 @@ public final class SystemServiceRegistry {
+             OnDeviceIntelligenceFrameworkInitializer.registerServiceWrappers();
+             DeviceLockFrameworkInitializer.registerServiceWrappers();
+             NpuManagerFrameworkInitializer.registerServiceWrappers();
+-            VirtualizationFrameworkInitializer.registerServiceWrappers();
++            try {
++                VirtualizationFrameworkInitializer.registerServiceWrappers();
++            } catch (NoClassDefFoundError e) {
++                // com.android.virt is not activated on some GSI devices, so
++                // framework-virtualization.jar is missing from the boot classpath.
++            }
+             ConnectivityFrameworkInitializerBaklava.registerServiceWrappers();
+ 
+             if (TelecomDependencies.isMainlineBuildFlagEnabled()) {
+-- 
+2.25.1
