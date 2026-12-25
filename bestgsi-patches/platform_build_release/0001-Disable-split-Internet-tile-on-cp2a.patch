@@ -1,0 +1,24 @@
+From 8869ae4ecfb7ddebbbd2db9475e401e5a3f227dd Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 22:33:26 +0500
+Subject: [PATCH] Disable split Internet tile on cp2a
+
+---
+ .../qs_split_internet_tile_rw_flag_values.textproto             | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/aconfig/cp2a/com.android.systemui/qs_split_internet_tile_rw_flag_values.textproto b/aconfig/cp2a/com.android.systemui/qs_split_internet_tile_rw_flag_values.textproto
+index 4ba2eb1..21ec906 100644
+--- a/aconfig/cp2a/com.android.systemui/qs_split_internet_tile_rw_flag_values.textproto
++++ b/aconfig/cp2a/com.android.systemui/qs_split_internet_tile_rw_flag_values.textproto
+@@ -1,6 +1,6 @@
+ flag_value {
+   package: "com.android.systemui"
+   name: "qs_split_internet_tile_rw"
+-  state: ENABLED
++  state: DISABLED
+   permission: READ_ONLY
+ }
+-- 
+2.43.0
+
