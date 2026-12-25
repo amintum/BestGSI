@@ -1,0 +1,23 @@
+# Workaround for MediaTek connectivity chip (wmt/stp nodes).
+# On this build the kernel creates the nodes root-only (0600), so wmt_loader
+# (user system) can never open /dev/wmtdetect and wifi/Bluetooth never start.
+# Give the nodes the owners the vendor drivers normally expect.
+
+# wmt_loader keeps retrying the open, so fixing the node shortly after it
+# starts is enough.
+on property:init.svc.wmt_loader=running
+    chown system system /dev/wmtdetect
+    chmod 0660 /dev/wmtdetect
+
+# Nodes that appear once wmt_loader has loaded the driver modules.
+on property:init.svc.wmt_loader=stopped
+    chown system system /dev/stpwmt
+    chmod 0660 /dev/stpwmt
+    chown bluetooth system /dev/stpbt
+    chmod 0660 /dev/stpbt
+    chown wifi system /dev/wmtWifi
+    chmod 0660 /dev/wmtWifi
+    chown gps gps /dev/stpgps
+    chmod 0660 /dev/stpgps
+    chown system system /dev/fw_log_wmt
+    chmod 0660 /dev/fw_log_wmt
