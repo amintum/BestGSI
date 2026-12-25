@@ -1,0 +1,70 @@
+From f53d60090658e95a2b3752554e7c26cb4d8b6260 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 20:02:58 +0800
+Subject: [PATCH 10/11] Settings: open BestGSI duress screen from Safety Center
+
+Add a BESTGSI_DURESS_SETTINGS activity alias so Safety Center can launch
+the duress screen, and drop the old More security preference entry.
+---
+ AndroidManifest.xml                        | 14 ++++++++++++++
+ res/xml/more_security_privacy_settings.xml |  7 -------
+ src/com/android/settings/Settings.java     |  2 ++
+ 3 files changed, 16 insertions(+), 7 deletions(-)
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 71ee28b..e6bf5ec 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -2407,6 +2407,20 @@
+                        android:value="@string/menu_key_security"/>
+         </activity>
+ 
++        <activity
++            android:name="Settings$BestGsiDuressActivity"
++            android:label="@string/bestgsi_duress_title"
++            android:exported="true">
++            <intent-filter android:priority="1">
++                <action android:name="com.android.settings.BESTGSI_DURESS_SETTINGS" />
++                <category android:name="android.intent.category.DEFAULT" />
++            </intent-filter>
++            <meta-data android:name="com.android.settings.FRAGMENT_CLASS"
++                       android:value="com.android.settings.security.BestGsiDuressFragment" />
++            <meta-data android:name="com.android.settings.HIGHLIGHT_MENU_KEY"
++                       android:value="@string/menu_key_safety_center"/>
++        </activity>
++
+         <activity
+             android:name="Settings$MoreSecurityPrivacySettingsActivity"
+             android:label="@string/more_security_privacy_settings"
+diff --git a/res/xml/more_security_privacy_settings.xml b/res/xml/more_security_privacy_settings.xml
+index 1c020d2..af3b5ec 100644
+--- a/res/xml/more_security_privacy_settings.xml
++++ b/res/xml/more_security_privacy_settings.xml
+@@ -249,11 +249,4 @@
+                 android:targetPackage="com.google.attestation.verifier" />
+     </Preference>
+ 
+-
+-    <Preference
+-        android:key="bestgsi_duress_pin"
+-        android:title="@string/bestgsi_duress_title"
+-        android:summary="@string/bestgsi_duress_summary"
+-        android:fragment="com.android.settings.security.BestGsiDuressFragment"/>
+-
+ </PreferenceScreen>
+diff --git a/src/com/android/settings/Settings.java b/src/com/android/settings/Settings.java
+index 5562158..459ecc6 100644
+--- a/src/com/android/settings/Settings.java
++++ b/src/com/android/settings/Settings.java
+@@ -293,6 +293,8 @@ public class Settings extends SettingsActivity {
+             }
+         }
+     }
++    /** BestGSI duress PIN and password, opened from Safety Center. */
++    public static class BestGsiDuressActivity extends SettingsActivity { /* empty */ }
+     /** Activity for the More settings page. */
+     public static class MoreSecurityPrivacySettingsActivity extends SettingsActivity { /* empty */ }
+     public static class UsageAccessSettingsActivity extends SettingsActivity { /* empty */ }
+-- 
+2.43.0
+
