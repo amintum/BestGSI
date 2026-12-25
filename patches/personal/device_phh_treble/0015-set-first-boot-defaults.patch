@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 00:00:00 +0000
+Subject: [PATCH] device/phh/treble: set first-boot defaults
+
+Mark the device provisioned and user setup complete on first boot so it
+goes straight to the launcher (LineageSetupWizard is removed in the
+vendor/lineage tree and no AOSP Provision app is present). Default
+location to off and Wi-Fi to off via a SettingsProvider overlay, and
+default to gesture navigation via the framework overlay.
+
+---
+ overlay/frameworks/base/core/res/res/values/config.xml      | 8 ++++++++
+ .../base/packages/SettingsProvider/res/values/defaults.xml  | 11 +++++++++++
+ 2 files changed, 19 insertions(+)
+ create mode 100644 overlay/frameworks/base/packages/SettingsProvider/res/values/defaults.xml
+
+diff --git a/overlay/frameworks/base/core/res/res/values/config.xml b/overlay/frameworks/base/core/res/res/values/config.xml
+index 616051b..cc6d906 100644
+--- a/overlay/frameworks/base/core/res/res/values/config.xml
++++ b/overlay/frameworks/base/core/res/res/values/config.xml
+@@ -53,4 +53,12 @@
+     <string name="config_wlan_network_service_package">com.google.android.iwlan</string>
+   <string name="config_qualified_networks_service_package">com.android.telephony.qns</string>
+   <bool name="config_lidControlsSleep">true</bool>
++
++  <!-- Gesture navigation by default (mirrors NavigationBarModeGesturalOverlay). -->
++  <integer name="config_navBarInteractionMode">2</integer>
++  <bool name="config_navBarCanMove">false</bool>
++  <bool name="config_navBarTapThrough">true</bool>
++  <bool name="config_imeDrawsImeNavBar">true</bool>
++  <dimen name="config_backGestureInset">30dp</dimen>
++  <integer name="config_navBarOpacityMode">2</integer>
+ </resources>
+diff --git a/overlay/frameworks/base/packages/SettingsProvider/res/values/defaults.xml b/overlay/frameworks/base/packages/SettingsProvider/res/values/defaults.xml
+new file mode 100644
+index 0000000..cbf36a7c6021d6733cbcf6aeceed50f7ba452e13
+--- /dev/null
++++ b/overlay/frameworks/base/packages/SettingsProvider/res/values/defaults.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <!-- First-boot state: mark provisioned so the device goes straight to the launcher
++         now that LineageSetupWizard is removed and no AOSP Provision app is present. -->
++    <bool name="def_device_provisioned">true</bool>
++    <bool name="def_user_setup_complete">true</bool>
++    <!-- Location services off by default (0 == off; upstream default is 3 == high accuracy). -->
++    <integer name="def_location_mode">0</integer>
++    <!-- No auto Wi-Fi connection on first boot. -->
++    <bool name="def_wifi_on">false</bool>
++</resources>
+--
+2.47.0

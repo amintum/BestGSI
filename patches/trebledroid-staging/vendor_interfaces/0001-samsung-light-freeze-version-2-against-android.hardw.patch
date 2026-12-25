@@ -1,0 +1,126 @@
+From b3f19c1fca9c762318ea791d0e7311f7bd3a47aa Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 03:49:54 +0100
+Subject: [PATCH] samsung: light: freeze version 2 against
+ android.hardware.light-V3
+
+Android 17 moved LightsService (services.core) from
+android.hardware.light-V1-java to android.hardware.light-V3-java.
+vendor.samsung.hardware.light-V1-java imports android.hardware.light-V1,
+so services.core ended up with two versions of the same aidl_interface
+and soong refused to analyze the tree:
+
+  module "services.core.unboosted" variant "android_common": depends on
+  multiple versions of the same aidl_interface:
+  android.hardware.light-V1-java-source, android.hardware.light-V3-java-source
+
+Freeze an identical version 2 that imports android.hardware.light-V3.
+The API is unchanged (same ISehLights / SehHwLight dump, hash generated
+with system/tools/aidl/build/hash_gen.sh) and HwLightState has the same
+fields in light V1 and V3, so a V2 client talks to the V1 vendor HAL
+exactly like before.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ aidl/vendor/samsung/hardware/light/Android.bp |  6 ++++-
+ .../vendor.samsung.hardware.light/2/.hash     |  1 +
+ .../samsung/hardware/light/ISehLights.aidl    | 24 ++++++++++++++++++
+ .../samsung/hardware/light/SehHwLight.aidl    | 25 +++++++++++++++++++
+ 4 files changed, 55 insertions(+), 1 deletion(-)
+ create mode 100644 aidl/vendor/samsung/hardware/light/aidl_api/vendor.samsung.hardware.light/2/.hash
+ create mode 100644 aidl/vendor/samsung/hardware/light/aidl_api/vendor.samsung.hardware.light/2/vendor/samsung/hardware/light/ISehLights.aidl
+ create mode 100644 aidl/vendor/samsung/hardware/light/aidl_api/vendor.samsung.hardware.light/2/vendor/samsung/hardware/light/SehHwLight.aidl
+
+diff --git a/aidl/vendor/samsung/hardware/light/Android.bp b/aidl/vendor/samsung/hardware/light/Android.bp
+index 785ac69..77e7d3d 100644
+--- a/aidl/vendor/samsung/hardware/light/Android.bp
++++ b/aidl/vendor/samsung/hardware/light/Android.bp
+@@ -17,12 +17,16 @@ aidl_interface {
+         },
+     },
+     owner: "phh",
+-    imports: ["android.hardware.light-V1"],
++    imports: ["android.hardware.light-V3"],
+     versions_with_info: [
+         {
+             version: "1",
+             imports: ["android.hardware.light-V1"],
+         },
++        {
++            version: "2",
++            imports: ["android.hardware.light-V3"],
++        },
+ 
+     ],
+     frozen: true,
+diff --git a/aidl/vendor/samsung/hardware/light/aidl_api/vendor.samsung.hardware.light/2/.hash b/aidl/vendor/samsung/hardware/light/aidl_api/vendor.samsung.hardware.light/2/.hash
+new file mode 100644
+index 0000000..8569ae1
+--- /dev/null
++++ b/aidl/vendor/samsung/hardware/light/aidl_api/vendor.samsung.hardware.light/2/.hash
+@@ -0,0 +1 @@
++d7298b8433b48c206b4ed9321a97c14dbe51b914
+diff --git a/aidl/vendor/samsung/hardware/light/aidl_api/vendor.samsung.hardware.light/2/vendor/samsung/hardware/light/ISehLights.aidl b/aidl/vendor/samsung/hardware/light/aidl_api/vendor.samsung.hardware.light/2/vendor/samsung/hardware/light/ISehLights.aidl
+new file mode 100644
+index 0000000..4440c02
+--- /dev/null
++++ b/aidl/vendor/samsung/hardware/light/aidl_api/vendor.samsung.hardware.light/2/vendor/samsung/hardware/light/ISehLights.aidl
+@@ -0,0 +1,24 @@
++///////////////////////////////////////////////////////////////////////////////
++// THIS FILE IS IMMUTABLE. DO NOT EDIT IN ANY CASE.                          //
++///////////////////////////////////////////////////////////////////////////////
++
++// This file is a snapshot of an AIDL file. Do not edit it manually. There are
++// two cases:
++// 1). this is a frozen version file - do not edit this in any case.
++// 2). this is a 'current' file. If you make a backwards compatible change to
++//     the interface (from the latest frozen version), the build system will
++//     prompt you to update this file with `m <name>-update-api`.
++//
++// You must not make a backward incompatible change to any AIDL file built
++// with the aidl_interface module type with versions property set. The module
++// type is used to build AIDL files in a way that they can be used across
++// independently updatable components of the system. If a device is shipped
++// with such a backward incompatible change, it has a high risk of breaking
++// later when a module using the interface is updated, e.g., Mainline modules.
++
++package vendor.samsung.hardware.light;
++@VintfStability
++interface ISehLights {
++  void setLightState(in int id, in android.hardware.light.HwLightState i2, int nits);
++  vendor.samsung.hardware.light.SehHwLight[] getLights();
++}
+diff --git a/aidl/vendor/samsung/hardware/light/aidl_api/vendor.samsung.hardware.light/2/vendor/samsung/hardware/light/SehHwLight.aidl b/aidl/vendor/samsung/hardware/light/aidl_api/vendor.samsung.hardware.light/2/vendor/samsung/hardware/light/SehHwLight.aidl
+new file mode 100644
+index 0000000..ca14c62
+--- /dev/null
++++ b/aidl/vendor/samsung/hardware/light/aidl_api/vendor.samsung.hardware.light/2/vendor/samsung/hardware/light/SehHwLight.aidl
+@@ -0,0 +1,25 @@
++///////////////////////////////////////////////////////////////////////////////
++// THIS FILE IS IMMUTABLE. DO NOT EDIT IN ANY CASE.                          //
++///////////////////////////////////////////////////////////////////////////////
++
++// This file is a snapshot of an AIDL file. Do not edit it manually. There are
++// two cases:
++// 1). this is a frozen version file - do not edit this in any case.
++// 2). this is a 'current' file. If you make a backwards compatible change to
++//     the interface (from the latest frozen version), the build system will
++//     prompt you to update this file with `m <name>-update-api`.
++//
++// You must not make a backward incompatible change to any AIDL file built
++// with the aidl_interface module type with versions property set. The module
++// type is used to build AIDL files in a way that they can be used across
++// independently updatable components of the system. If a device is shipped
++// with such a backward incompatible change, it has a high risk of breaking
++// later when a module using the interface is updated, e.g., Mainline modules.
++
++package vendor.samsung.hardware.light;
++@VintfStability
++parcelable SehHwLight {
++  int id;
++  int ordinal;
++  int type;
++}
+-- 
+2.47.3
+

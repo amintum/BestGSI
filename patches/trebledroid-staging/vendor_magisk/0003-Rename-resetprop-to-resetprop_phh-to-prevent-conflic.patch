@@ -1,0 +1,29 @@
+From 635dd0ed2cdafa2468cd0bc5315e98f4801e1a28 Mon Sep 17 00:00:00 2001
+From: Pierre-Hugues Husson <phh@phh.me>
+Date: Mon, 22 Feb 2021 10:02:52 +0100
+Subject: [PATCH] Rename resetprop to resetprop_phh to prevent conflict with
+ magisk
+
+[24.0: the 24.0 manifest takes TrebleDroid/vendor_magisk (main) instead of
+phhusson/vendor_magisk (android-10.0, used up to 23.2), and that tree still
+names the module resetprop. device/phh/treble asks for resetprop_phh
+(base.mk PRODUCT_PACKAGES, vndk.rc, phh scripts), so kati stopped with
+"includes non-existent modules in PRODUCT_PACKAGES: resetprop_phh".]
+---
+ Android.bp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/Android.bp b/Android.bp
+index 8875377..6101e6f 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -1,5 +1,5 @@
+ cc_binary {
+-	name: "resetprop",
++	name: "resetprop_phh",
+ 	srcs: [
+ 		//nanopb
+ 		"Magisk/native/jni/external/nanopb/pb_common.c",
+-- 
+2.47.3
+

@@ -1,0 +1,740 @@
+From f3006a51685c26b9c2fba1a8a229faaa79f05a05 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 13:43:19 +0800
+Subject: [PATCH] SystemUI: restyle Internet and Bluetooth dialogs with the
+ panel theme
+
+Restyle the Internet and Bluetooth tile dialogs to match the panel theme:
+add panel_dialog_* colors/drawables and update the dialog layouts,
+styles and dialog managers.
+---
+ .../color/connected_network_primary_color.xml |  2 +-
+ .../disconnected_network_primary_color.xml    |  2 +-
+ .../res/color/panel_dialog_btn_state_text.xml | 20 +++++++++
+ .../res/color/panel_dialog_switch_thumb.xml   | 20 +++++++++
+ .../res/color/panel_dialog_switch_track.xml   | 20 +++++++++
+ .../drawable/bluetooth_tile_dialog_bg_off.xml | 10 ++++-
+ .../internet_dialog_selected_effect.xml       | 10 ++++-
+ .../res/drawable/panel_dialog_btn_filled.xml  | 29 +++++++++++++
+ .../res/drawable/panel_dialog_btn_outline.xml | 30 +++++++++++++
+ .../res/drawable/panel_dialog_btn_state.xml   | 20 +++++++++
+ .../drawable/settingslib_switch_bar_bg_on.xml |  4 +-
+ .../res/layout/bluetooth_tile_dialog.xml      | 19 +++++---
+ .../layout/internet_connectivity_dialog.xml   | 23 ++++++----
+ packages/SystemUI/res/values/colors.xml       | 11 ++++-
+ packages/SystemUI/res/values/styles.xml       | 43 ++++++++++++-------
+ .../BluetoothDetailsContentManager.kt         |  9 ++--
+ .../qsdialog/BluetoothTileDialogDelegate.kt   |  4 ++
+ .../qs/tiles/dialog/InternetAdapter.java      |  8 ++--
+ .../dialog/InternetDetailsContentManager.kt   |  3 +-
+ .../dialog/InternetDialogDelegateLegacy.java  |  3 ++
+ .../qs/tiles/dialog/InternetDialogManager.kt  |  6 +++
+ 21 files changed, 246 insertions(+), 50 deletions(-)
+ create mode 100644 packages/SystemUI/res/color/panel_dialog_btn_state_text.xml
+ create mode 100644 packages/SystemUI/res/color/panel_dialog_switch_thumb.xml
+ create mode 100644 packages/SystemUI/res/color/panel_dialog_switch_track.xml
+ create mode 100644 packages/SystemUI/res/drawable/panel_dialog_btn_filled.xml
+ create mode 100644 packages/SystemUI/res/drawable/panel_dialog_btn_outline.xml
+ create mode 100644 packages/SystemUI/res/drawable/panel_dialog_btn_state.xml
+
+diff --git a/packages/SystemUI/res/color/connected_network_primary_color.xml b/packages/SystemUI/res/color/connected_network_primary_color.xml
+index f41caee16..526f78811 100644
+--- a/packages/SystemUI/res/color/connected_network_primary_color.xml
++++ b/packages/SystemUI/res/color/connected_network_primary_color.xml
+@@ -16,5 +16,5 @@
+ 
+ <selector xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:androidprv="http://schemas.android.com/apk/prv/res/android">
+-    <item android:color="@color/materialColorOnPrimaryContainer" />
++    <item android:color="@color/panel_dialog_on_accent" />
+ </selector>
+\ No newline at end of file
+diff --git a/packages/SystemUI/res/color/disconnected_network_primary_color.xml b/packages/SystemUI/res/color/disconnected_network_primary_color.xml
+index 049bafe2a..fb358da00 100644
+--- a/packages/SystemUI/res/color/disconnected_network_primary_color.xml
++++ b/packages/SystemUI/res/color/disconnected_network_primary_color.xml
+@@ -16,5 +16,5 @@
+ 
+ <selector xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:androidprv="http://schemas.android.com/apk/prv/res/android">
+-    <item android:color="@color/materialColorPrimaryContainer" />
++    <item android:color="@color/panel_dialog_accent" />
+ </selector>
+\ No newline at end of file
+diff --git a/packages/SystemUI/res/color/panel_dialog_btn_state_text.xml b/packages/SystemUI/res/color/panel_dialog_btn_state_text.xml
+new file mode 100644
+index 000000000..adbba86b1
+--- /dev/null
++++ b/packages/SystemUI/res/color/panel_dialog_btn_state_text.xml
+@@ -0,0 +1,20 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++  ~ Copyright (C) 2026 BestGSI
++  ~
++  ~ Licensed under the Apache License, Version 2.0 (the "License");
++  ~ you may not use this file except in compliance with the License.
++  ~ You may obtain a copy of the License at
++  ~
++  ~      http://www.apache.org/licenses/LICENSE-2.0
++  ~
++  ~ Unless required by applicable law or agreed to in writing, software
++  ~ distributed under the License is distributed on an "AS IS" BASIS,
++  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  ~ See the License for the specific language governing permissions and
++  ~ limitations under the License.
++  -->
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_activated="true" android:color="@color/panel_dialog_on_accent" />
++    <item android:color="@color/panel_dialog_text" />
++</selector>
+diff --git a/packages/SystemUI/res/color/panel_dialog_switch_thumb.xml b/packages/SystemUI/res/color/panel_dialog_switch_thumb.xml
+new file mode 100644
+index 000000000..a21168ecd
+--- /dev/null
++++ b/packages/SystemUI/res/color/panel_dialog_switch_thumb.xml
+@@ -0,0 +1,20 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++  ~ Copyright (C) 2026 BestGSI
++  ~
++  ~ Licensed under the Apache License, Version 2.0 (the "License");
++  ~ you may not use this file except in compliance with the License.
++  ~ You may obtain a copy of the License at
++  ~
++  ~      http://www.apache.org/licenses/LICENSE-2.0
++  ~
++  ~ Unless required by applicable law or agreed to in writing, software
++  ~ distributed under the License is distributed on an "AS IS" BASIS,
++  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  ~ See the License for the specific language governing permissions and
++  ~ limitations under the License.
++  -->
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_checked="true" android:color="@color/panel_dialog_on_accent" />
++    <item android:color="@color/panel_dialog_muted" />
++</selector>
+diff --git a/packages/SystemUI/res/color/panel_dialog_switch_track.xml b/packages/SystemUI/res/color/panel_dialog_switch_track.xml
+new file mode 100644
+index 000000000..f1c8b7810
+--- /dev/null
++++ b/packages/SystemUI/res/color/panel_dialog_switch_track.xml
+@@ -0,0 +1,20 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++  ~ Copyright (C) 2026 BestGSI
++  ~
++  ~ Licensed under the Apache License, Version 2.0 (the "License");
++  ~ you may not use this file except in compliance with the License.
++  ~ You may obtain a copy of the License at
++  ~
++  ~      http://www.apache.org/licenses/LICENSE-2.0
++  ~
++  ~ Unless required by applicable law or agreed to in writing, software
++  ~ distributed under the License is distributed on an "AS IS" BASIS,
++  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  ~ See the License for the specific language governing permissions and
++  ~ limitations under the License.
++  -->
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_checked="true" android:color="@color/panel_dialog_accent" />
++    <item android:color="@color/panel_dialog_divider" />
++</selector>
+diff --git a/packages/SystemUI/res/drawable/bluetooth_tile_dialog_bg_off.xml b/packages/SystemUI/res/drawable/bluetooth_tile_dialog_bg_off.xml
+index d4916b471..61a7ddac1 100644
+--- a/packages/SystemUI/res/drawable/bluetooth_tile_dialog_bg_off.xml
++++ b/packages/SystemUI/res/drawable/bluetooth_tile_dialog_bg_off.xml
+@@ -20,7 +20,15 @@
+     <item android:id="@android:id/mask">
+         <shape android:shape="rectangle">
+             <solid android:color="@android:color/white"/>
+-            <corners android:radius="@dimen/settingslib_switch_bar_radius"/>
++            <corners android:radius="0dp"/>
+         </shape>
+     </item>
++    <item>
++        <inset android:insetTop="1dp" android:insetBottom="1dp">
++            <shape android:shape="rectangle">
++                <solid android:color="@color/panel_dialog_card" />
++                <corners android:radius="0dp" />
++            </shape>
++        </inset>
++    </item>
+ </ripple>
+\ No newline at end of file
+diff --git a/packages/SystemUI/res/drawable/internet_dialog_selected_effect.xml b/packages/SystemUI/res/drawable/internet_dialog_selected_effect.xml
+index 8f6b4c246..74dcd0529 100644
+--- a/packages/SystemUI/res/drawable/internet_dialog_selected_effect.xml
++++ b/packages/SystemUI/res/drawable/internet_dialog_selected_effect.xml
+@@ -20,7 +20,15 @@
+     <item android:id="@android:id/mask">
+         <shape android:shape="rectangle">
+             <solid android:color="@android:color/white"/>
+-            <corners android:radius="?android:attr/buttonCornerRadius"/>
++            <corners android:radius="0dp"/>
+         </shape>
+     </item>
++    <item>
++        <inset android:insetTop="1dp" android:insetBottom="1dp">
++            <shape android:shape="rectangle">
++                <solid android:color="@color/panel_dialog_card" />
++                <corners android:radius="0dp" />
++            </shape>
++        </inset>
++    </item>
+ </ripple>
+diff --git a/packages/SystemUI/res/drawable/panel_dialog_btn_filled.xml b/packages/SystemUI/res/drawable/panel_dialog_btn_filled.xml
+new file mode 100644
+index 000000000..4dda64036
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/panel_dialog_btn_filled.xml
+@@ -0,0 +1,29 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++  ~ Copyright (C) 2026 BestGSI
++  ~
++  ~ Licensed under the Apache License, Version 2.0 (the "License");
++  ~ you may not use this file except in compliance with the License.
++  ~ You may obtain a copy of the License at
++  ~
++  ~      http://www.apache.org/licenses/LICENSE-2.0
++  ~
++  ~ Unless required by applicable law or agreed to in writing, software
++  ~ distributed under the License is distributed on an "AS IS" BASIS,
++  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  ~ See the License for the specific language governing permissions and
++  ~ limitations under the License.
++  -->
++<ripple xmlns:android="http://schemas.android.com/apk/res/android"
++    android:color="?android:attr/colorControlHighlight">
++    <item>
++        <shape android:shape="rectangle">
++            <solid android:color="@color/panel_dialog_accent" />
++            <corners android:radius="0dp" />
++            <padding android:left="@dimen/dialog_button_horizontal_padding"
++                     android:top="@dimen/dialog_button_vertical_padding"
++                     android:right="@dimen/dialog_button_horizontal_padding"
++                     android:bottom="@dimen/dialog_button_vertical_padding" />
++        </shape>
++    </item>
++</ripple>
+diff --git a/packages/SystemUI/res/drawable/panel_dialog_btn_outline.xml b/packages/SystemUI/res/drawable/panel_dialog_btn_outline.xml
+new file mode 100644
+index 000000000..ec6b18141
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/panel_dialog_btn_outline.xml
+@@ -0,0 +1,30 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++  ~ Copyright (C) 2026 BestGSI
++  ~
++  ~ Licensed under the Apache License, Version 2.0 (the "License");
++  ~ you may not use this file except in compliance with the License.
++  ~ You may obtain a copy of the License at
++  ~
++  ~      http://www.apache.org/licenses/LICENSE-2.0
++  ~
++  ~ Unless required by applicable law or agreed to in writing, software
++  ~ distributed under the License is distributed on an "AS IS" BASIS,
++  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  ~ See the License for the specific language governing permissions and
++  ~ limitations under the License.
++  -->
++<ripple xmlns:android="http://schemas.android.com/apk/res/android"
++    android:color="?android:attr/colorControlHighlight">
++    <item>
++        <shape android:shape="rectangle">
++            <solid android:color="@android:color/transparent" />
++            <stroke android:width="1dp" android:color="@color/panel_dialog_muted" />
++            <corners android:radius="0dp" />
++            <padding android:left="@dimen/dialog_button_horizontal_padding"
++                     android:top="@dimen/dialog_button_vertical_padding"
++                     android:right="@dimen/dialog_button_horizontal_padding"
++                     android:bottom="@dimen/dialog_button_vertical_padding" />
++        </shape>
++    </item>
++</ripple>
+diff --git a/packages/SystemUI/res/drawable/panel_dialog_btn_state.xml b/packages/SystemUI/res/drawable/panel_dialog_btn_state.xml
+new file mode 100644
+index 000000000..3bf646ee4
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/panel_dialog_btn_state.xml
+@@ -0,0 +1,20 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++  ~ Copyright (C) 2026 BestGSI
++  ~
++  ~ Licensed under the Apache License, Version 2.0 (the "License");
++  ~ you may not use this file except in compliance with the License.
++  ~ You may obtain a copy of the License at
++  ~
++  ~      http://www.apache.org/licenses/LICENSE-2.0
++  ~
++  ~ Unless required by applicable law or agreed to in writing, software
++  ~ distributed under the License is distributed on an "AS IS" BASIS,
++  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  ~ See the License for the specific language governing permissions and
++  ~ limitations under the License.
++  -->
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_activated="true" android:drawable="@drawable/panel_dialog_btn_filled" />
++    <item android:drawable="@drawable/panel_dialog_btn_outline" />
++</selector>
+diff --git a/packages/SystemUI/res/drawable/settingslib_switch_bar_bg_on.xml b/packages/SystemUI/res/drawable/settingslib_switch_bar_bg_on.xml
+index 0031525bc..f0c8d054e 100644
+--- a/packages/SystemUI/res/drawable/settingslib_switch_bar_bg_on.xml
++++ b/packages/SystemUI/res/drawable/settingslib_switch_bar_bg_on.xml
+@@ -20,8 +20,8 @@
+     android:color="?android:attr/colorControlHighlight">
+     <item>
+         <shape android:shape="rectangle">
+-            <solid android:color="@color/materialColorPrimaryContainer"/>
+-            <corners android:radius="@dimen/settingslib_entry_bg_radius"/>
++            <solid android:color="@color/panel_dialog_accent"/>
++            <corners android:radius="0dp"/>
+         </shape>
+     </item>
+ </ripple>
+diff --git a/packages/SystemUI/res/layout/bluetooth_tile_dialog.xml b/packages/SystemUI/res/layout/bluetooth_tile_dialog.xml
+index 2fd7cfc5e..750840e84 100644
+--- a/packages/SystemUI/res/layout/bluetooth_tile_dialog.xml
++++ b/packages/SystemUI/res/layout/bluetooth_tile_dialog.xml
+@@ -50,7 +50,7 @@
+         android:maxLines="2"
+         android:text="@string/quick_settings_bluetooth_tile_subtitle"
+         android:textSize="14sp"
+-        android:textColor="@color/materialColorOnSurfaceVariant"
++        android:textColor="@color/panel_dialog_muted"
+         android:textAppearance="@style/TextAppearance.BluetoothTileDialog"
+         app:layout_constraintEnd_toEndOf="parent"
+         app:layout_constraintStart_toStartOf="parent"
+@@ -64,7 +64,7 @@
+         app:layout_constraintStart_toStartOf="@id/bluetooth_tile_dialog_progress_animation"
+         app:layout_constraintTop_toTopOf="@id/bluetooth_tile_dialog_progress_animation"
+         app:layout_constraintBottom_toBottomOf="@id/bluetooth_tile_dialog_progress_animation"
+-        android:background="@color/materialColorSurfaceContainerHigh" />
++        android:background="@color/panel_dialog_divider" />
+ 
+     <ProgressBar
+         android:id="@+id/bluetooth_tile_dialog_progress_animation"
+@@ -72,6 +72,7 @@
+         android:layout_height="4dp"
+         android:layout_marginTop="16dp"
+         style="@style/TrimmedHorizontalProgressBar"
++        android:indeterminateTint="@color/panel_dialog_accent"
+         app:layout_constraintEnd_toEndOf="parent"
+         app:layout_constraintStart_toStartOf="parent"
+         app:layout_constraintTop_toBottomOf="@id/bluetooth_tile_dialog_subtitle"
+@@ -122,6 +123,8 @@
+                 android:contentDescription="@string/turn_on_bluetooth"
+                 android:switchMinWidth="@dimen/settingslib_switch_track_width"
+                 android:theme="@style/Theme.Material3.DynamicColors.DayNight"
++                app:thumbTint="@color/panel_dialog_switch_thumb"
++                app:trackTint="@color/panel_dialog_switch_track"
+                 app:layout_constraintEnd_toEndOf="parent"
+                 app:layout_constraintStart_toEndOf="@+id/bluetooth_toggle_title"
+                 app:layout_constraintTop_toTopOf="parent" />
+@@ -162,6 +165,8 @@
+                 android:contentDescription="@string/turn_on_bluetooth_auto_tomorrow"
+                 android:switchMinWidth="@dimen/settingslib_switch_track_width"
+                 android:theme="@style/Theme.Material3.DynamicColors.DayNight"
++                app:thumbTint="@color/panel_dialog_switch_thumb"
++                app:trackTint="@color/panel_dialog_switch_track"
+                 app:layout_constraintEnd_toEndOf="parent"
+                 app:layout_constraintStart_toEndOf="@+id/bluetooth_auto_on_toggle_title"
+                 app:layout_constraintTop_toBottomOf="@+id/bluetooth_toggle" />
+@@ -171,7 +176,7 @@
+                 android:src="@drawable/ic_info_outline"
+                 android:layout_width="wrap_content"
+                 android:layout_height="wrap_content"
+-                android:tint="@color/materialColorOutline"
++                android:tint="@color/panel_dialog_muted"
+                 android:paddingStart="36dp"
+                 android:layout_marginTop="20dp"
+                 android:layout_marginBottom="@dimen/bluetooth_dialog_layout_margin"
+@@ -187,7 +192,7 @@
+                 android:paddingEnd="40dp"
+                 android:textSize="14sp"
+                 android:fontFamily="@*android:string/config_bodyFontFamily"
+-                android:textColor="@color/materialColorOnSurfaceVariant"
++                android:textColor="@color/panel_dialog_muted"
+                 android:textAppearance="@style/TextAppearance.BluetoothTileDialog"
+                 app:layout_constraintEnd_toEndOf="parent"
+                 app:layout_constraintStart_toStartOf="parent"
+@@ -216,7 +221,7 @@
+                 app:layout_constraintBottom_toTopOf="@+id/pair_new_device_button"
+                 android:drawableStart="@drawable/ic_arrow_forward"
+                 android:drawablePadding="26dp"
+-                android:drawableTint="@color/materialColorOnSurface"
++                android:drawableTint="@color/panel_dialog_text"
+                 android:text="@string/see_all_bluetooth_devices"
+                 android:textSize="14sp"
+                 android:textAppearance="@style/TextAppearance.BluetoothTileDialog"
+@@ -248,7 +253,7 @@
+                     android:layout_height="64dp"
+                     android:drawableStart="@drawable/ic_add"
+                     android:drawablePadding="26dp"
+-                    android:drawableTint="@color/materialColorOnSurface"
++                    android:drawableTint="@color/panel_dialog_text"
+                     android:text="@string/pair_new_bluetooth_devices"
+                     android:textSize="14sp"
+                     android:textAppearance="@style/TextAppearance.BluetoothTileDialog"
+@@ -295,7 +300,7 @@
+ 
+             <Button
+                 android:id="@+id/done_button"
+-                style="@style/Widget.Dialog.Button"
++                style="@style/Widget.PanelDialog.Button"
+                 android:textAppearance="@style/TextAppearance.BluetoothTileDialog"
+                 android:layout_width="wrap_content"
+                 android:layout_height="wrap_content"
+diff --git a/packages/SystemUI/res/layout/internet_connectivity_dialog.xml b/packages/SystemUI/res/layout/internet_connectivity_dialog.xml
+index 990ff912d..86282d88a 100644
+--- a/packages/SystemUI/res/layout/internet_connectivity_dialog.xml
++++ b/packages/SystemUI/res/layout/internet_connectivity_dialog.xml
+@@ -65,7 +65,7 @@
+             android:layout_width="match_parent"
+             android:layout_height="4dp"
+             android:layout_gravity="center_vertical|center_horizontal"
+-            android:background="@color/materialColorSurfaceContainerHigh"/>
++            android:background="@color/panel_dialog_divider"/>
+ 
+         <ProgressBar
+             android:id="@+id/wifi_searching_progress"
+@@ -73,7 +73,8 @@
+             android:layout_height="wrap_content"
+             android:layout_gravity="center_horizontal"
+             android:visibility="gone"
+-            style="@style/TrimmedHorizontalProgressBar"/>
++            style="@style/TrimmedHorizontalProgressBar"
++        android:indeterminateTint="@color/panel_dialog_accent"/>
+     </LinearLayout>
+ 
+     <androidx.core.widget.NestedScrollView
+@@ -184,7 +185,9 @@
+                             android:layout_gravity="center"
+                             android:layout_width="wrap_content"
+                             android:layout_height="match_parent"
+-                            android:theme="@style/Theme.Material3.DynamicColors.DayNight"/>
++                            android:theme="@style/Theme.Material3.DynamicColors.DayNight"
++                app:thumbTint="@color/panel_dialog_switch_thumb"
++                app:trackTint="@color/panel_dialog_switch_track"/>
+                     </FrameLayout>
+ 
+                 </LinearLayout>
+@@ -238,7 +241,9 @@
+                             android:layout_gravity="center"
+                             android:layout_width="wrap_content"
+                             android:layout_height="match_parent"
+-                            android:theme="@style/Theme.Material3.DynamicColors.DayNight"/>
++                            android:theme="@style/Theme.Material3.DynamicColors.DayNight"
++                app:thumbTint="@color/panel_dialog_switch_thumb"
++                app:trackTint="@color/panel_dialog_switch_track"/>
+                     </FrameLayout>
+ 
+                 </LinearLayout>
+@@ -366,7 +371,7 @@
+                         android:src="@drawable/ic_info_outline"
+                         android:layout_width="wrap_content"
+                         android:layout_height="wrap_content"
+-                        android:tint="@color/materialColorOutline"/>
++                        android:tint="@color/panel_dialog_muted"/>
+                 </LinearLayout>
+ 
+                 <LinearLayout
+@@ -380,7 +385,7 @@
+                         android:paddingTop="16dp"
+                         android:paddingBottom="8dp"
+                         android:fontFamily="@*android:string/config_bodyFontFamily"
+-                        android:textColor="@color/materialColorOnSurfaceVariant"
++                        android:textColor="@color/panel_dialog_muted"
+                         android:clickable="true"/>
+                 </LinearLayout>
+             </LinearLayout>
+@@ -398,7 +403,7 @@
+ 
+                 <Button
+                     android:id="@+id/apm_button"
+-                    style="@style/Widget.Dialog.Button.BorderButton"
++                    style="@style/Widget.PanelDialog.Button.Border"
+                     android:layout_width="wrap_content"
+                     android:layout_height="wrap_content"
+                     android:layout_marginEnd="10dp"
+@@ -416,7 +421,7 @@
+ 
+                 <Button
+                     android:id="@+id/share_wifi_button"
+-                    style="?android:attr/buttonBarNeutralButtonStyle"
++                    style="@style/Widget.PanelDialog.Button.Border"
+                     android:layout_width="wrap_content"
+                     android:layout_height="wrap_content"
+                     android:layout_marginEnd="10dp"
+@@ -435,7 +440,7 @@
+ 
+                 <Button
+                     android:id="@+id/done_button"
+-                    style="@style/Widget.Dialog.Button"
++                    style="@style/Widget.PanelDialog.Button"
+                     android:layout_width="wrap_content"
+                     android:layout_height="wrap_content"
+                     android:clickable="true"
+diff --git a/packages/SystemUI/res/values/colors.xml b/packages/SystemUI/res/values/colors.xml
+index d989abaf9..f1d08dc9c 100644
+--- a/packages/SystemUI/res/values/colors.xml
++++ b/packages/SystemUI/res/values/colors.xml
+@@ -273,7 +273,7 @@
+     <color name="settingslib_state_on_color">@color/settingslib_state_on</color>
+     <!-- Material next track off color-->
+     <color name="settingslib_track_off_color">@color/settingslib_track_off</color>
+-    <color name="connected_network_secondary_color">#41493D</color>
++    <color name="connected_network_secondary_color">@color/panel_dialog_muted</color>
+ 
+     <!-- Dream overlay text shadows -->
+     <color name="dream_overlay_clock_key_text_shadow_color">#4D000000</color>
+@@ -302,4 +302,13 @@
+         <item>#1AA64A</item>
+         <item>#D37B00</item>
+     </array>
++
++    <!-- BestGSI: Internet and Bluetooth pop-ups, same palette as the Quick Settings panel -->
++    <color name="panel_dialog_bg">#FF1A1B26</color>
++    <color name="panel_dialog_card">#FF24283C</color>
++    <color name="panel_dialog_accent">#FF7AA2F7</color>
++    <color name="panel_dialog_text">#FFA9B1D6</color>
++    <color name="panel_dialog_muted">#FF565F89</color>
++    <color name="panel_dialog_divider">#FF30354E</color>
++    <color name="panel_dialog_on_accent">#FF1A1B26</color>
+ </resources>
+diff --git a/packages/SystemUI/res/values/styles.xml b/packages/SystemUI/res/values/styles.xml
+index a6c6e8468..5e0c4d28b 100644
+--- a/packages/SystemUI/res/values/styles.xml
++++ b/packages/SystemUI/res/values/styles.xml
+@@ -1452,7 +1452,7 @@
+ 
+     <style name="InternetDialog.NetworkTitle.Active">
+         <item name="android:textAppearance">@style/TextAppearance.InternetDialog.Active</item>
+-        <item name="android:textColor">@color/materialColorOnPrimaryContainer</item>
++        <item name="android:textColor">@color/panel_dialog_on_accent</item>
+     </style>
+ 
+     <style name="InternetDialog.NetworkSummary">
+@@ -1465,27 +1465,27 @@
+     <style name="InternetDialog.NetworkSummary.Active">
+         <item name="android:textAppearance">@style/TextAppearance.InternetDialog.Secondary.Active
+         </item>
+-        <item name="android:textColor">@color/materialColorOnPrimaryContainer</item>
++        <item name="android:textColor">@color/panel_dialog_on_accent</item>
+     </style>
+ 
+     <style name="TextAppearance.InternetDialog">
+-        <item name="android:fontFamily">@*android:string/config_headlineFontFamily</item>
++        <item name="android:fontFamily">monospace</item>
+         <item name="android:textSize">16sp</item>
+-        <item name="android:textColor">@color/materialColorOnSurface</item>
++        <item name="android:textColor">@color/panel_dialog_text</item>
+         <item name="android:textDirection">locale</item>
+     </style>
+ 
+     <style name="TextAppearance.InternetDialog.Secondary">
+         <item name="android:textSize">14sp</item>
+-        <item name="android:textColor">@color/materialColorOnSurfaceVariant</item>
++        <item name="android:textColor">@color/panel_dialog_muted</item>
+     </style>
+ 
+     <style name="TextAppearance.InternetDialog.Active">
+-        <item name="android:textColor">@color/materialColorOnPrimaryContainer</item>
++        <item name="android:textColor">@color/panel_dialog_on_accent</item>
+     </style>
+ 
+     <style name="TextAppearance.InternetDialog.Secondary.Active">
+-        <item name="android:textColor">@color/materialColorOnPrimaryContainer</item>
++        <item name="android:textColor">@color/panel_dialog_on_accent</item>
+     </style>
+ 
+     <style name="FgsManagerDialogTitle">
+@@ -1522,24 +1522,37 @@
+         <item name="android:orientation">horizontal</item>
+         <item name="android:focusable">true</item>
+         <item name="android:clickable">true</item>
+-        <item name="android:textColor">@color/materialColorOnSurface</item>
++        <item name="android:textColor">@color/panel_dialog_text</item>
+     </style>
+ 
+     <style name="TextAppearance.BluetoothTileDialog">
+-        <item name="android:fontFamily">@*android:string/config_headlineFontFamily</item>
++        <item name="android:fontFamily">monospace</item>
+         <item name="android:textDirection">locale</item>
+         <item name="android:textAlignment">gravity</item>
+-        <item name="android:textColor">@color/materialColorOnSurface</item>
++        <item name="android:textColor">@color/panel_dialog_text</item>
+     </style>
+ 
+     <style name="TextAppearance.BluetoothTileDialog.Active">
+-        <item name="android:textColor">@color/materialColorOnPrimaryContainer</item>
++        <item name="android:textColor">@color/panel_dialog_on_accent</item>
++    </style>
++
++    <style name="BluetoothTileDialog.AudioSharingButton" parent="Widget.PanelDialog.Button">
++        <item name="android:background">@drawable/panel_dialog_btn_state</item>
++        <item name="android:textColor">@color/panel_dialog_btn_state_text</item>
++        <item name="android:drawableTint">@color/panel_dialog_btn_state_text</item>
++    </style>
++
++    <!-- BestGSI: buttons of the Internet and Bluetooth pop-ups (panel style) -->
++    <style name="Widget.PanelDialog.Button" parent="Widget.Dialog.Button">
++        <item name="android:buttonCornerRadius">0dp</item>
++        <item name="android:background">@drawable/panel_dialog_btn_filled</item>
++        <item name="android:textColor">@color/panel_dialog_on_accent</item>
++        <item name="android:fontFamily">monospace</item>
+     </style>
+ 
+-    <style name="BluetoothTileDialog.AudioSharingButton" parent="Widget.Dialog.Button">
+-        <item name="android:background">@drawable/audio_sharing_btn_background</item>
+-        <item name="android:textColor">@color/audio_sharing_btn_text_color</item>
+-        <item name="android:drawableTint">@color/audio_sharing_btn_text_color</item>
++    <style name="Widget.PanelDialog.Button.Border">
++        <item name="android:background">@drawable/panel_dialog_btn_outline</item>
++        <item name="android:textColor">@color/panel_dialog_text</item>
+     </style>
+ 
+     <!-- Hearing Device Dialog -->
+diff --git a/packages/SystemUI/src/com/android/systemui/bluetooth/qsdialog/BluetoothDetailsContentManager.kt b/packages/SystemUI/src/com/android/systemui/bluetooth/qsdialog/BluetoothDetailsContentManager.kt
+index e3b23804e..afeffcaa8 100644
+--- a/packages/SystemUI/src/com/android/systemui/bluetooth/qsdialog/BluetoothDetailsContentManager.kt
++++ b/packages/SystemUI/src/com/android/systemui/bluetooth/qsdialog/BluetoothDetailsContentManager.kt
+@@ -41,7 +41,6 @@ import androidx.recyclerview.widget.AsyncListDiffer
+ import androidx.recyclerview.widget.DiffUtil
+ import androidx.recyclerview.widget.LinearLayoutManager
+ import androidx.recyclerview.widget.RecyclerView
+-import com.android.internal.R as InternalR
+ import com.android.internal.logging.UiEventLogger
+ import com.android.settingslib.bluetooth.LocalBluetoothLeBroadcast
+ import com.android.systemui.Prefs
+@@ -652,14 +651,14 @@ constructor(
+                     val tintColor =
+                         if (isInDialog) {
+                             context.getColor(
+-                                if (item.isActive) InternalR.color.materialColorOnPrimaryContainer
+-                                else InternalR.color.materialColorOnSurface
++                                if (item.isActive) R.color.panel_dialog_on_accent
++                                else R.color.panel_dialog_text
+                             )
+                         } else {
+                             context.getColor(
+                                 if (isDeviceConnected)
+-                                    InternalR.color.materialColorOnPrimaryContainer
+-                                else InternalR.color.materialColorOnSurface
++                                    R.color.panel_dialog_on_accent
++                                else R.color.panel_dialog_text
+                             )
+                         }
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/bluetooth/qsdialog/BluetoothTileDialogDelegate.kt b/packages/SystemUI/src/com/android/systemui/bluetooth/qsdialog/BluetoothTileDialogDelegate.kt
+index 56e02ae8c..2ee5cee25 100644
+--- a/packages/SystemUI/src/com/android/systemui/bluetooth/qsdialog/BluetoothTileDialogDelegate.kt
++++ b/packages/SystemUI/src/com/android/systemui/bluetooth/qsdialog/BluetoothTileDialogDelegate.kt
+@@ -68,6 +68,10 @@ constructor(
+         SystemUIDialog.registerDismissListener(dialog, dismissListener)
+         uiEventLogger.log(BluetoothTileDialogUiEvent.BLUETOOTH_TILE_DIALOG_SHOWN)
+         val context = dialog.context
++        // BestGSI: same background colour as the Quick Settings panel.
++        dialog.window?.setBackgroundDrawable(
++            android.graphics.drawable.ColorDrawable(context.getColor(R.color.panel_dialog_bg))
++        )
+ 
+         LayoutInflater.from(context).inflate(R.layout.bluetooth_tile_dialog, null).apply {
+             accessibilityPaneTitle = context.getText(R.string.accessibility_desc_quick_settings)
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/tiles/dialog/InternetAdapter.java b/packages/SystemUI/src/com/android/systemui/qs/tiles/dialog/InternetAdapter.java
+index 25c0fe081..68f7c28d8 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/tiles/dialog/InternetAdapter.java
++++ b/packages/SystemUI/src/com/android/systemui/qs/tiles/dialog/InternetAdapter.java
+@@ -36,7 +36,6 @@ import androidx.annotation.Nullable;
+ import androidx.recyclerview.widget.RecyclerView;
+ 
+ import com.android.internal.annotations.VisibleForTesting;
+-import com.android.settingslib.Utils;
+ import com.android.settingslib.wifi.WifiUtils;
+ import com.android.systemui.qs.flags.QsWifiConfig;
+ import com.android.systemui.res.R;
+@@ -276,7 +275,7 @@ public class InternetAdapter extends RecyclerView.Adapter<InternetAdapter.Intern
+                 mWifiSummaryText.setTextAppearance(R.style.TextAppearance_TileDetailsEntrySubTitle);
+                 if (mWifiIcon.getDrawable() != null) {
+                     mWifiIcon.setColorFilter(
+-                            mContext.getColor(com.android.internal.R.color.materialColorOnSurface));
++                            mContext.getColor(R.color.panel_dialog_text));
+                 }
+             }
+ 
+@@ -358,8 +357,7 @@ public class InternetAdapter extends RecyclerView.Adapter<InternetAdapter.Intern
+             if (drawable == null) {
+                 return null;
+             }
+-            drawable.setTint(
+-                    Utils.getColorAttrDefaultColor(mContext, android.R.attr.textColorTertiary));
++            drawable.setTint(mContext.getColor(R.color.panel_dialog_text));
+             final AtomicReference<Drawable> shared = new AtomicReference<>();
+             shared.set(drawable);
+             return shared.get();
+@@ -392,7 +390,7 @@ public class InternetAdapter extends RecyclerView.Adapter<InternetAdapter.Intern
+                     iconView.setVisibility(View.VISIBLE);
+                     if (mIsInDetailsView) {
+                         iconView.setColorFilter(mContext.getColor(
+-                                com.android.internal.R.color.materialColorOnSurface));
++                                R.color.panel_dialog_text));
+                     }
+                 } else {
+                     iconView.setVisibility(View.GONE);
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/tiles/dialog/InternetDetailsContentManager.kt b/packages/SystemUI/src/com/android/systemui/qs/tiles/dialog/InternetDetailsContentManager.kt
+index c3b5dcb06..050d0c56e 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/tiles/dialog/InternetDetailsContentManager.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/tiles/dialog/InternetDetailsContentManager.kt
+@@ -74,7 +74,6 @@ import com.android.systemui.Prefs
+ import com.android.systemui.accessibility.floatingmenu.AnnotationLinkSpan
+ import com.android.systemui.dagger.qualifiers.Background
+ import com.android.systemui.dagger.qualifiers.Main
+-import com.android.systemui.dynamiccolors.R as DynamicColorsR
+ import com.android.systemui.qs.flags.QsWifiConfig
+ import com.android.systemui.res.R
+ import com.android.systemui.statusbar.phone.SystemUIDialog
+@@ -627,7 +626,7 @@ constructor(
+             progressBar.progress = progressBar.max
+ 
+             progressBar.progressTintList =
+-                context.getColorStateList(DynamicColorsR.color.materialColorSurfaceContainerHigh)
++                context.getColorStateList(R.color.panel_dialog_divider)
+         }
+     }
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/tiles/dialog/InternetDialogDelegateLegacy.java b/packages/SystemUI/src/com/android/systemui/qs/tiles/dialog/InternetDialogDelegateLegacy.java
+index c9ffbee52..9329a93c0 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/tiles/dialog/InternetDialogDelegateLegacy.java
++++ b/packages/SystemUI/src/com/android/systemui/qs/tiles/dialog/InternetDialogDelegateLegacy.java
+@@ -289,6 +289,9 @@ public class InternetDialogDelegateLegacy implements
+         mDialogView.setAccessibilityPaneTitle(
+                 context.getText(R.string.accessibility_desc_quick_settings));
+         final Window window = dialog.getWindow();
++        // BestGSI: same background colour as the Quick Settings panel.
++        window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(
++                context.getColor(R.color.panel_dialog_bg)));
+         window.setContentView(mDialogView);
+ 
+         window.setWindowAnimations(R.style.Animation_InternetDialog);
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/tiles/dialog/InternetDialogManager.kt b/packages/SystemUI/src/com/android/systemui/qs/tiles/dialog/InternetDialogManager.kt
+index d66815f8b..55631f2f5 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/tiles/dialog/InternetDialogManager.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/tiles/dialog/InternetDialogManager.kt
+@@ -79,6 +79,12 @@ constructor(
+             val view =
+                 LayoutInflater.from(dialog.context)
+                     .inflate(R.layout.internet_connectivity_dialog, null)
++            // BestGSI: same background colour as the Quick Settings panel.
++            dialog.window?.setBackgroundDrawable(
++                android.graphics.drawable.ColorDrawable(
++                    dialog.context.getColor(R.color.panel_dialog_bg)
++                )
++            )
+             dialog.window?.setContentView(view)
+             dialog.window?.setWindowAnimations(R.style.Animation_InternetDialog)
+             contentManager.bind(view, dialog, coroutineScope)
+-- 
+2.43.0
+

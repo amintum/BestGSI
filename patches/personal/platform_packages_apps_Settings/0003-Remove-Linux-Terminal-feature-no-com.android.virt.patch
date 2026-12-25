@@ -1,0 +1,889 @@
+From b290fa45ef2ee906ddd3df667c54d68e77fbb5d4 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 15:34:39 +0500
+Subject: [PATCH] Remove Linux Terminal feature; no com.android.virt on this
+ build
+
+---
+ Android.bp                                    |   1 -
+ res/xml/development_settings.xml              |   6 -
+ res/xml/linux_terminal_settings.xml           |  32 ----
+ .../ProfileFragmentBridge.java                |   4 -
+ .../ProfileSelectLinuxTerminalFragment.java   |  46 -----
+ .../DevelopmentSettingsDashboardFragment.java |   2 -
+ ...ableLinuxTerminalPreferenceController.java | 147 --------------
+ .../LinuxTerminalDashboardFragment.java       |  95 ---------
+ .../LinuxTerminalPreferenceController.java    | 107 -----------
+ ...LinuxTerminalPreferenceControllerTest.java | 180 ------------------
+ ...LinuxTerminalPreferenceControllerTest.java | 142 --------------
+ 11 files changed, 762 deletions(-)
+ delete mode 100644 res/xml/linux_terminal_settings.xml
+ delete mode 100644 src/com/android/settings/dashboard/profileselector/ProfileSelectLinuxTerminalFragment.java
+ delete mode 100644 src/com/android/settings/development/linuxterminal/EnableLinuxTerminalPreferenceController.java
+ delete mode 100644 src/com/android/settings/development/linuxterminal/LinuxTerminalDashboardFragment.java
+ delete mode 100644 src/com/android/settings/development/linuxterminal/LinuxTerminalPreferenceController.java
+ delete mode 100644 tests/robotests/src/com/android/settings/development/linuxterminal/EnableLinuxTerminalPreferenceControllerTest.java
+ delete mode 100644 tests/robotests/src/com/android/settings/development/linuxterminal/LinuxTerminalPreferenceControllerTest.java
+
+diff --git a/Android.bp b/Android.bp
+index 7f51f2e..26db698 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -148,7 +148,6 @@ android_library {
+     },
+ 
+     libs: [
+-        "framework-virtualization.stubs.system",
+         "telephony-common",
+         "ims-common",
+     ],
+diff --git a/res/xml/development_settings.xml b/res/xml/development_settings.xml
+index 9867b26..362c35f 100644
+--- a/res/xml/development_settings.xml
++++ b/res/xml/development_settings.xml
+@@ -173,12 +173,6 @@
+             android:title="@string/enable_terminal_title"
+             android:summary="@string/enable_terminal_summary" />
+ 
+-        <Preference
+-            android:key="linux_terminal"
+-            android:title="@string/enable_linux_terminal_title"
+-            android:summary="@string/enable_linux_terminal_summary"
+-            android:fragment="com.android.settings.development.linuxterminal.LinuxTerminalDashboardFragment" />
+-
+         <SwitchPreferenceCompat
+             android:key="bugreport_in_power"
+             android:title="@string/bugreport_in_power"
+diff --git a/res/xml/linux_terminal_settings.xml b/res/xml/linux_terminal_settings.xml
+deleted file mode 100644
+index 144b734..0000000
+--- a/res/xml/linux_terminal_settings.xml
++++ /dev/null
+@@ -1,32 +0,0 @@
+-<!--
+-  Copyright 2024 The Android Open Source Project
+-
+-  Licensed under the Apache License, Version 2.0 (the "License");
+-  you may not use this file except in compliance with the License.
+-  You may obtain a copy of the License at
+-
+-       http://www.apache.org/licenses/LICENSE-2.0
+-
+-  Unless required by applicable law or agreed to in writing, software
+-  distributed under the License is distributed on an "AS IS" BASIS,
+-  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-  See the License for the specific language governing permissions and
+-  limitations under the License.
+-  -->
+-
+-<PreferenceScreen
+-    xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:settings="http://schemas.android.com/apk/res-auto"
+-    android:title="@string/enable_linux_terminal_title">
+-
+-    <com.android.settings.widget.SettingsMainSwitchPreference
+-        android:key="enable_linux_terminal"
+-        android:title="@string/enable_linux_terminal_summary"
+-        settings:controller="com.android.settings.development.linuxterminal.EnableLinuxTerminalPreferenceController" />
+-
+-    <com.android.settingslib.widget.FooterPreference
+-        android:key="disable_linux_terminal_footer"
+-        android:title="@string/disable_linux_terminal_disclaimer"
+-        settings:searchable="false"/>
+-
+-</PreferenceScreen>
+diff --git a/src/com/android/settings/dashboard/profileselector/ProfileFragmentBridge.java b/src/com/android/settings/dashboard/profileselector/ProfileFragmentBridge.java
+index 9b4c174..73336b2 100644
+--- a/src/com/android/settings/dashboard/profileselector/ProfileFragmentBridge.java
++++ b/src/com/android/settings/dashboard/profileselector/ProfileFragmentBridge.java
+@@ -21,7 +21,6 @@ import android.util.ArrayMap;
+ import com.android.settings.accounts.AccountDashboardFragment;
+ import com.android.settings.applications.manageapplications.ManageApplications;
+ import com.android.settings.backup.AccountsAndBackupDashboardFragment;
+-import com.android.settings.development.linuxterminal.LinuxTerminalDashboardFragment;
+ import com.android.settings.deviceinfo.StorageDashboardFragment;
+ import com.android.settings.inputmethod.AvailableVirtualKeyboardFragment;
+ import com.android.settings.inputmethod.NewKeyboardLayoutEnabledLocalesFragment;
+@@ -54,9 +53,6 @@ public class ProfileFragmentBridge {
+                 ProfileSelectKeyboardFragment.class.getName());
+         FRAGMENT_MAP.put(NewKeyboardLayoutEnabledLocalesFragment.class.getName(),
+                 ProfileSelectPhysicalKeyboardFragment.class.getName());
+-        FRAGMENT_MAP.put(
+-                LinuxTerminalDashboardFragment.class.getName(),
+-                ProfileSelectLinuxTerminalFragment.class.getName());
+         FRAGMENT_MAP.put(
+                 AccountsAndBackupDashboardFragment.class.getName(),
+                 ProfileAccountsAndBackupFragment.class.getName());
+diff --git a/src/com/android/settings/dashboard/profileselector/ProfileSelectLinuxTerminalFragment.java b/src/com/android/settings/dashboard/profileselector/ProfileSelectLinuxTerminalFragment.java
+deleted file mode 100644
+index c10a3e2..0000000
+--- a/src/com/android/settings/dashboard/profileselector/ProfileSelectLinuxTerminalFragment.java
++++ /dev/null
+@@ -1,46 +0,0 @@
+-/*
+- * Copyright 2024 The Android Open Source Project
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-package com.android.settings.dashboard.profileselector;
+-
+-import androidx.annotation.NonNull;
+-import androidx.fragment.app.Fragment;
+-
+-import com.android.settings.development.DeveloperOptionAwareMixin;
+-import com.android.settings.development.linuxterminal.LinuxTerminalDashboardFragment;
+-
+-/** Linux terminal preferences at developers option for personal/managed profile. */
+-public class ProfileSelectLinuxTerminalFragment extends ProfileSelectFragment
+-        implements DeveloperOptionAwareMixin {
+-
+-    private static final String TAG = "ProfileSelLinuxTerminalFrag";
+-
+-    @Override
+-    protected String getLogTag() {
+-        return TAG;
+-    }
+-
+-    @Override
+-    @NonNull
+-    public Fragment[] getFragments() {
+-        return getFragments(
+-                getContext(),
+-                getArguments(),
+-                LinuxTerminalDashboardFragment::new,
+-                LinuxTerminalDashboardFragment::new,
+-                LinuxTerminalDashboardFragment::new);
+-    }
+-}
+diff --git a/src/com/android/settings/development/DevelopmentSettingsDashboardFragment.java b/src/com/android/settings/development/DevelopmentSettingsDashboardFragment.java
+index 0d6ff75..b796d1d 100644
+--- a/src/com/android/settings/development/DevelopmentSettingsDashboardFragment.java
++++ b/src/com/android/settings/development/DevelopmentSettingsDashboardFragment.java
+@@ -60,7 +60,6 @@ import com.android.settings.development.desktopexperience.DesktopModePreferenceC
+ import com.android.settings.development.desktopexperience.DesktopModeSecondaryDisplayPreferenceController;
+ import com.android.settings.development.desktopexperience.FreeformWindowsPreferenceController;
+ import com.android.settings.development.graphicsdriver.GraphicsDriverEnableAngleAsSystemDriverController;
+-import com.android.settings.development.linuxterminal.LinuxTerminalPreferenceController;
+ import com.android.settings.development.storage.SharedDataPreferenceController;
+ import com.android.settings.development.window.NonResizableMultiWindowPreferenceController;
+ import com.android.settings.development.window.ResizableActivityPreferenceController;
+@@ -535,7 +534,6 @@ public class DevelopmentSettingsDashboardFragment extends RestrictedDashboardFra
+         controllers.add(new AdbRootPreferenceController(context, fragment));
+         controllers.add(new AdbAuthorizationTimeoutPreferenceController(context));
+         controllers.add(new LocalTerminalPreferenceController(context));
+-        controllers.add(new LinuxTerminalPreferenceController(context));
+         controllers.add(new BugReportInPowerPreferenceController(context));
+         controllers.add(new AutomaticSystemServerHeapDumpPreferenceController(context));
+         controllers.add(new MockLocationAppPreferenceController(context, fragment));
+diff --git a/src/com/android/settings/development/linuxterminal/EnableLinuxTerminalPreferenceController.java b/src/com/android/settings/development/linuxterminal/EnableLinuxTerminalPreferenceController.java
+deleted file mode 100644
+index fd621d0..0000000
+--- a/src/com/android/settings/development/linuxterminal/EnableLinuxTerminalPreferenceController.java
++++ /dev/null
+@@ -1,147 +0,0 @@
+-/*
+- * Copyright 2024 The Android Open Source Project
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-package com.android.settings.development.linuxterminal;
+-
+-import android.content.Context;
+-import android.content.pm.PackageManager;
+-import android.os.UserHandle;
+-import android.text.TextUtils;
+-import android.util.Log;
+-import android.widget.CompoundButton;
+-
+-import androidx.annotation.NonNull;
+-import androidx.annotation.Nullable;
+-import androidx.annotation.VisibleForTesting;
+-import androidx.preference.Preference;
+-import androidx.preference.PreferenceScreen;
+-
+-import com.android.settings.R;
+-import com.android.settings.core.BasePreferenceController;
+-import com.android.settings.core.PreferenceControllerMixin;
+-import com.android.settings.widget.SettingsMainSwitchPreference;
+-import com.android.settingslib.RestrictedLockUtils.EnforcedAdmin;
+-
+-/** Preference controller for enable/disable toggle of the linux terminal */
+-public class EnableLinuxTerminalPreferenceController extends BasePreferenceController
+-        implements CompoundButton.OnCheckedChangeListener, PreferenceControllerMixin {
+-    @VisibleForTesting
+-    static final int TERMINAL_PACKAGE_NAME_RESID = R.string.config_linux_terminal_app_package_name;
+-
+-    private static final String TAG = "LinuxTerminalPrefCtrl";
+-
+-    private static final String ENABLE_TERMINAL_KEY = "enable_linux_terminal";
+-
+-    @NonNull private final PackageManager mPackageManager;
+-    private final boolean mIsPrimaryUser;
+-    @Nullable private final String mTerminalPackageName;
+-
+-    @Nullable private SettingsMainSwitchPreference mPreference;
+-
+-    public EnableLinuxTerminalPreferenceController(
+-            @NonNull Context context, @NonNull Context userAwareContext, int userId) {
+-        this(context, userAwareContext, userId == UserHandle.myUserId());
+-    }
+-
+-    @VisibleForTesting
+-    EnableLinuxTerminalPreferenceController(
+-            @NonNull Context context, @NonNull Context userAwareContext, boolean isPrimaryUser) {
+-        super(context, ENABLE_TERMINAL_KEY);
+-
+-        mPackageManager = userAwareContext.getPackageManager();
+-        mIsPrimaryUser = isPrimaryUser;
+-
+-        String packageName =
+-                userAwareContext.getString(R.string.config_linux_terminal_app_package_name);
+-        mTerminalPackageName =
+-                isPackageInstalled(mPackageManager, packageName) ? packageName : null;
+-    }
+-
+-    @Override
+-    public int getAvailabilityStatus() {
+-        return AVAILABLE;
+-    }
+-
+-    @Override
+-    public void displayPreference(@NonNull PreferenceScreen screen) {
+-        super.displayPreference(screen);
+-        mPreference = screen.findPreference(getPreferenceKey());
+-        if (mPreference != null) {
+-            mPreference.addOnSwitchChangeListener(this);
+-        }
+-    }
+-
+-    @Override
+-    public void onCheckedChanged(@NonNull CompoundButton buttonView, boolean isChecked) {
+-        if (mTerminalPackageName == null) {
+-            return;
+-        }
+-
+-        int state =
+-                isChecked
+-                        ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+-                        : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
+-        mPackageManager.setApplicationEnabledSetting(mTerminalPackageName, state, /* flags= */ 0);
+-        if (!isChecked) {
+-            mPackageManager.clearApplicationUserData(
+-                    mTerminalPackageName, /* observer= */ null);
+-        }
+-    }
+-
+-    @Override
+-    @SuppressWarnings("NullAway") // setDisabledByAdmin(EnforcedAdmin) doesn't have @Nullable
+-    public void updateState(@NonNull Preference preference) {
+-        if (mPreference != preference) {
+-            return;
+-        }
+-
+-        boolean isInstalled = (mTerminalPackageName != null);
+-        if (isInstalled) {
+-            mPreference.setDisabledByAdmin((EnforcedAdmin) null);
+-            mPreference.setEnabled(/* enabled= */ true);
+-            boolean terminalEnabled =
+-                    mPackageManager.getApplicationEnabledSetting(mTerminalPackageName)
+-                            == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+-            mPreference.setChecked(terminalEnabled);
+-        } else {
+-            if (mIsPrimaryUser) {
+-                Log.e(TAG, "Terminal app doesn't exist for primary user but UI was shown");
+-                mPreference.setDisabledByAdmin((EnforcedAdmin) null);
+-                mPreference.setEnabled(/* enabled= */ false);
+-            } else {
+-                // If admin hasn't enabled the system app, mark it as disabled by admin.
+-                mPreference.setDisabledByAdmin(new EnforcedAdmin());
+-                // Make it enabled, so clicking it would show error dialog.
+-                mPreference.setEnabled(/* enabled= */ true);
+-            }
+-            mPreference.setChecked(/* checked= */ false);
+-        }
+-    }
+-
+-    private static boolean isPackageInstalled(PackageManager manager, String packageName) {
+-        if (TextUtils.isEmpty(packageName)) {
+-            return false;
+-        }
+-        try {
+-            return manager.getPackageInfo(
+-                    packageName,
+-                    PackageManager.MATCH_ALL | PackageManager.MATCH_DISABLED_COMPONENTS)
+-                    != null;
+-        } catch (PackageManager.NameNotFoundException e) {
+-            return false;
+-        }
+-    }
+-}
+diff --git a/src/com/android/settings/development/linuxterminal/LinuxTerminalDashboardFragment.java b/src/com/android/settings/development/linuxterminal/LinuxTerminalDashboardFragment.java
+deleted file mode 100644
+index d913121..0000000
+--- a/src/com/android/settings/development/linuxterminal/LinuxTerminalDashboardFragment.java
++++ /dev/null
+@@ -1,95 +0,0 @@
+-/*
+- * Copyright 2024 The Android Open Source Project
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-package com.android.settings.development.linuxterminal;
+-
+-import static android.content.Intent.EXTRA_USER_ID;
+-
+-import android.app.settings.SettingsEnums;
+-import android.content.Context;
+-import android.os.UserHandle;
+-
+-import androidx.annotation.NonNull;
+-
+-import com.android.settings.R;
+-import com.android.settings.dashboard.DashboardFragment;
+-import com.android.settings.search.BaseSearchIndexProvider;
+-import com.android.settingslib.core.AbstractPreferenceController;
+-import com.android.settingslib.development.DevelopmentSettingsEnabler;
+-import com.android.settingslib.search.SearchIndexable;
+-
+-import java.util.ArrayList;
+-import java.util.List;
+-
+-/** Fragment shown for 'Linux terminal development' preference in developer option. */
+-@SearchIndexable
+-public class LinuxTerminalDashboardFragment extends DashboardFragment {
+-    private static final String TAG = "LinuxTerminalFrag";
+-
+-    private Context mUserAwareContext;
+-
+-    private int mUserId;
+-
+-    @Override
+-    public int getMetricsCategory() {
+-        return SettingsEnums.LINUX_TERMINAL_DASHBOARD;
+-    }
+-
+-    @NonNull
+-    @Override
+-    public String getLogTag() {
+-        return TAG;
+-    }
+-
+-    @Override
+-    public int getPreferenceScreenResId() {
+-        return R.xml.linux_terminal_settings;
+-    }
+-
+-    @Override
+-    public void onAttach(@NonNull Context context) {
+-        // Initialize mUserId and mUserAwareContext before super.onAttach(),
+-        // so createPreferenceControllers() can be called with proper values from super.onAttach().
+-        int currentUserId = UserHandle.myUserId();
+-        mUserId = getArguments().getInt(EXTRA_USER_ID, currentUserId);
+-        mUserAwareContext =
+-                (currentUserId == mUserId)
+-                        ? context
+-                        : context.createContextAsUser(UserHandle.of(mUserId), /* flags= */ 0);
+-
+-        // Note: This calls createPreferenceControllers() inside.
+-        super.onAttach(context);
+-    }
+-
+-    @Override
+-    @NonNull
+-    public List<AbstractPreferenceController> createPreferenceControllers(
+-            @NonNull Context context) {
+-        List<AbstractPreferenceController> list = new ArrayList<>();
+-        list.add(new EnableLinuxTerminalPreferenceController(context, mUserAwareContext, mUserId));
+-        return list;
+-    }
+-
+-    public static final BaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
+-            new BaseSearchIndexProvider(R.xml.linux_terminal_settings) {
+-
+-                @Override
+-                protected boolean isPageSearchEnabled(Context context) {
+-                    return DevelopmentSettingsEnabler.isDevelopmentSettingsEnabled(context) &&
+-                            new LinuxTerminalPreferenceController(context).isAvailable();
+-                }
+-            };
+-}
+diff --git a/src/com/android/settings/development/linuxterminal/LinuxTerminalPreferenceController.java b/src/com/android/settings/development/linuxterminal/LinuxTerminalPreferenceController.java
+deleted file mode 100644
+index 93d3a0b..0000000
+--- a/src/com/android/settings/development/linuxterminal/LinuxTerminalPreferenceController.java
++++ /dev/null
+@@ -1,107 +0,0 @@
+-/*
+- * Copyright 2024 The Android Open Source Project
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-package com.android.settings.development.linuxterminal;
+-
+-import static android.system.virtualmachine.VirtualMachineManager.CAPABILITY_NON_PROTECTED_VM;
+-
+-import android.content.Context;
+-import android.content.pm.PackageManager;
+-import android.os.Process;
+-import android.os.storage.StorageManager;
+-import android.system.virtualmachine.VirtualMachineManager;
+-import android.text.TextUtils;
+-import android.util.DataUnit;
+-
+-import androidx.annotation.NonNull;
+-import androidx.annotation.Nullable;
+-import androidx.annotation.VisibleForTesting;
+-
+-import com.android.settings.R;
+-import com.android.settings.core.PreferenceControllerMixin;
+-import com.android.settingslib.development.DeveloperOptionsPreferenceController;
+-
+-/** Preference controller for Linux terminal option in developers option */
+-public class LinuxTerminalPreferenceController extends DeveloperOptionsPreferenceController
+-        implements PreferenceControllerMixin {
+-    @VisibleForTesting
+-    static final int TERMINAL_PACKAGE_NAME_RESID = R.string.config_linux_terminal_app_package_name;
+-
+-    @VisibleForTesting
+-    static final long MEMORY_MIN_BYTES = DataUnit.GIGABYTES.toBytes(4); // 4_000_000_000
+-
+-    @VisibleForTesting
+-    static final long STORAGE_MIN_BYTES = DataUnit.GIGABYTES.toBytes(16); // 16_000_000_000
+-
+-    private static final String LINUX_TERMINAL_KEY = "linux_terminal";
+-
+-    @Nullable private final String mTerminalPackageName;
+-    private final boolean mIsDeviceCapable;
+-
+-    public LinuxTerminalPreferenceController(@NonNull Context context) {
+-        super(context);
+-        String packageName = context.getString(TERMINAL_PACKAGE_NAME_RESID);
+-        mTerminalPackageName =
+-                isPackageInstalled(context.getPackageManager(), packageName) ? packageName : null;
+-
+-        StorageManager storageManager = context.getSystemService(StorageManager.class);
+-        VirtualMachineManager virtualMachineManager =
+-                context.getSystemService(VirtualMachineManager.class);
+-
+-        mIsDeviceCapable =
+-                getTotalMemory() >= MEMORY_MIN_BYTES
+-                        && storageManager != null
+-                        && storageManager.getPrimaryStorageSize() >= STORAGE_MIN_BYTES
+-                        && virtualMachineManager != null
+-                        && ((virtualMachineManager.getCapabilities() & CAPABILITY_NON_PROTECTED_VM)
+-                                != 0);
+-    }
+-
+-    // Avoid lazy initialization because this may be called before displayPreference().
+-    @Override
+-    public boolean isAvailable() {
+-        // Check build flag RELEASE_AVF_SUPPORT_CUSTOM_VM_WITH_PARAVIRTUALIZED_DEVICES indirectly
+-        // by checking whether the terminal app is installed.
+-        // TODO(b/343795511): Add explicitly check for the flag when it's accessible from Java code.
+-        return mTerminalPackageName != null && mIsDeviceCapable;
+-    }
+-
+-    @Override
+-    @NonNull
+-    public String getPreferenceKey() {
+-        return LINUX_TERMINAL_KEY;
+-    }
+-
+-    private static boolean isPackageInstalled(PackageManager manager, String packageName) {
+-        if (TextUtils.isEmpty(packageName)) {
+-            return false;
+-        }
+-        try {
+-            return manager.getPackageInfo(
+-                            packageName,
+-                            PackageManager.MATCH_ALL | PackageManager.MATCH_DISABLED_COMPONENTS)
+-                    != null;
+-        } catch (PackageManager.NameNotFoundException e) {
+-            return false;
+-        }
+-    }
+-
+-    // Can be overridden for test
+-    @VisibleForTesting
+-    long getTotalMemory() {
+-        return Process.getTotalMemory();
+-    }
+-}
+diff --git a/tests/robotests/src/com/android/settings/development/linuxterminal/EnableLinuxTerminalPreferenceControllerTest.java b/tests/robotests/src/com/android/settings/development/linuxterminal/EnableLinuxTerminalPreferenceControllerTest.java
+deleted file mode 100644
+index f8bc2aa..0000000
+--- a/tests/robotests/src/com/android/settings/development/linuxterminal/EnableLinuxTerminalPreferenceControllerTest.java
++++ /dev/null
+@@ -1,180 +0,0 @@
+-/*
+- * Copyright 2024 The Android Open Source Project
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-package com.android.settings.development.linuxterminal;
+-
+-import static com.android.settings.development.linuxterminal.EnableLinuxTerminalPreferenceController.TERMINAL_PACKAGE_NAME_RESID;
+-
+-import static com.google.common.truth.Truth.assertThat;
+-
+-import static org.junit.Assume.assumeFalse;
+-import static org.junit.Assume.assumeTrue;
+-import static org.mockito.ArgumentMatchers.any;
+-import static org.mockito.ArgumentMatchers.anyInt;
+-import static org.mockito.ArgumentMatchers.eq;
+-import static org.mockito.Mockito.doReturn;
+-import static org.mockito.Mockito.verify;
+-
+-import android.content.Context;
+-import android.content.pm.PackageInfo;
+-import android.content.pm.PackageManager;
+-
+-import androidx.preference.PreferenceScreen;
+-
+-import com.android.settings.widget.SettingsMainSwitchPreference;
+-import com.android.settingslib.RestrictedLockUtils.EnforcedAdmin;
+-
+-import org.junit.Before;
+-import org.junit.Test;
+-import org.junit.runner.RunWith;
+-import org.mockito.Mock;
+-import org.mockito.MockitoAnnotations;
+-import org.robolectric.ParameterizedRobolectricTestRunner;
+-
+-import java.util.Arrays;
+-import java.util.List;
+-
+-/** Tests {@link EnableLinuxTerminalPreferenceController} */
+-@RunWith(ParameterizedRobolectricTestRunner.class)
+-public class EnableLinuxTerminalPreferenceControllerTest {
+-
+-    /** Defines parameters for parameterized test */
+-    @ParameterizedRobolectricTestRunner.Parameters(
+-            name = "isPrimaryUser={0}, installed={1}, enabled={2}")
+-    public static List<Object[]> params() {
+-        return Arrays.asList(
+-                new Object[] {true, true, false},
+-                new Object[] {true, true, true},
+-                new Object[] {false, false, false},
+-                new Object[] {false, true, false},
+-                new Object[] {false, true, true});
+-    }
+-
+-    @ParameterizedRobolectricTestRunner.Parameter(0)
+-    public boolean mIsPrimaryUser;
+-
+-    @ParameterizedRobolectricTestRunner.Parameter(1)
+-    public boolean mInstalled;
+-
+-    @ParameterizedRobolectricTestRunner.Parameter(2)
+-    public boolean mEnabled;
+-
+-    @Mock private Context mContext;
+-    @Mock private Context mUserContext;
+-    @Mock private SettingsMainSwitchPreference mPreference;
+-    @Mock private PreferenceScreen mPreferenceScreen;
+-    @Mock private PackageManager mPackageManager;
+-    @Mock private PackageInfo mPackageInfo;
+-
+-    private String mTerminalPackageName = "com.android.virtualization.terminal";
+-    private EnableLinuxTerminalPreferenceController mController;
+-
+-    @Before
+-    public void setup() throws Exception {
+-        MockitoAnnotations.initMocks(this);
+-        doReturn(mTerminalPackageName)
+-                .when(mUserContext)
+-                .getString(eq(TERMINAL_PACKAGE_NAME_RESID));
+-
+-        doReturn(mPackageManager).when(mUserContext).getPackageManager();
+-        doReturn(mInstalled ? mPackageInfo : null)
+-                .when(mPackageManager)
+-                .getPackageInfo(eq(mTerminalPackageName), anyInt());
+-        doReturn(
+-                        mEnabled
+-                                ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+-                                : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+-                .when(mPackageManager)
+-                .getApplicationEnabledSetting(eq(mTerminalPackageName));
+-
+-        mController =
+-                new EnableLinuxTerminalPreferenceController(mContext, mUserContext, mIsPrimaryUser);
+-
+-        doReturn(mPreference)
+-                .when(mPreferenceScreen)
+-                .findPreference(eq(mController.getPreferenceKey()));
+-        mController.displayPreference(mPreferenceScreen);
+-        mController.updateState(mPreference);
+-    }
+-
+-    @Test
+-    public void isAvailable_returnTrue() {
+-        assertThat(mController.isAvailable()).isTrue();
+-    }
+-
+-    @Test
+-    public void onCheckedChanged_whenChecked_turnOnTerminal() {
+-        assumeTrue(mInstalled);
+-
+-        mController.onCheckedChanged(/* buttonView= */ null, /* isChecked= */ true);
+-
+-        verify(mPackageManager)
+-                .setApplicationEnabledSetting(
+-                        mTerminalPackageName,
+-                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+-                        /* flags= */ 0);
+-    }
+-
+-    @Test
+-    public void onCheckedChanged_whenUnchecked_turnOffTerminal() {
+-        assumeTrue(mInstalled);
+-
+-        mController.onCheckedChanged(/* buttonView= */ null, /* isChecked= */ false);
+-
+-        verify(mPackageManager)
+-                .setApplicationEnabledSetting(
+-                        mTerminalPackageName,
+-                        PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+-                        /* flags= */ 0);
+-
+-        verify(mPackageManager).clearApplicationUserData(mTerminalPackageName, null);
+-    }
+-
+-    @Test
+-    public void updateState_enabled() {
+-        verify(mPreference).setEnabled(/* enabled= */ true);
+-    }
+-
+-    @Test
+-    public void updateState_whenEnabled_checked() {
+-        assumeTrue(mEnabled);
+-
+-        verify(mPreference).setChecked(/* checked= */ true);
+-    }
+-
+-    @Test
+-    public void updateState_whenDisabled_unchecked() {
+-        assumeFalse(mEnabled);
+-
+-        verify(mPreference).setChecked(/* checked= */ false);
+-    }
+-
+-    @Test
+-    public void updateState_withProfileWhenAllowed_enabledByAdmin() {
+-        assumeFalse(mIsPrimaryUser);
+-        assumeTrue(mInstalled);
+-
+-        verify(mPreference).setDisabledByAdmin(eq((EnforcedAdmin) null));
+-    }
+-
+-    @Test
+-    public void updateState_withProfileWhenNotAllowed_disabledByAdmin() {
+-        assumeFalse(mIsPrimaryUser);
+-        assumeFalse(mInstalled);
+-
+-        verify(mPreference).setDisabledByAdmin(any(EnforcedAdmin.class));
+-    }
+-}
+diff --git a/tests/robotests/src/com/android/settings/development/linuxterminal/LinuxTerminalPreferenceControllerTest.java b/tests/robotests/src/com/android/settings/development/linuxterminal/LinuxTerminalPreferenceControllerTest.java
+deleted file mode 100644
+index d17b49b..0000000
+--- a/tests/robotests/src/com/android/settings/development/linuxterminal/LinuxTerminalPreferenceControllerTest.java
++++ /dev/null
+@@ -1,142 +0,0 @@
+-/*
+- * Copyright 2024 The Android Open Source Project
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-package com.android.settings.development.linuxterminal;
+-
+-import static android.system.virtualmachine.VirtualMachineManager.CAPABILITY_NON_PROTECTED_VM;
+-
+-import static com.android.settings.development.linuxterminal.LinuxTerminalPreferenceController.MEMORY_MIN_BYTES;
+-import static com.android.settings.development.linuxterminal.LinuxTerminalPreferenceController.STORAGE_MIN_BYTES;
+-import static com.android.settings.development.linuxterminal.LinuxTerminalPreferenceController.TERMINAL_PACKAGE_NAME_RESID;
+-
+-import static com.google.common.truth.Truth.assertThat;
+-
+-import static org.mockito.ArgumentMatchers.anyInt;
+-import static org.mockito.Mockito.doReturn;
+-import static org.mockito.Mockito.doThrow;
+-import static org.mockito.Mockito.eq;
+-
+-import android.content.Context;
+-import android.content.pm.PackageInfo;
+-import android.content.pm.PackageManager;
+-import android.content.pm.PackageManager.NameNotFoundException;
+-import android.os.storage.StorageManager;
+-import android.system.virtualmachine.VirtualMachineManager;
+-
+-import org.junit.Before;
+-import org.junit.Test;
+-import org.junit.runner.RunWith;
+-import org.mockito.Mock;
+-import org.mockito.MockitoAnnotations;
+-import org.robolectric.RobolectricTestRunner;
+-
+-/** Tests {@link LinuxTerminalPreferenceController} */
+-@RunWith(RobolectricTestRunner.class)
+-public class LinuxTerminalPreferenceControllerTest {
+-    private static final String TERMINAL_PACKAGE_NAME = "com.android.virtualization.terminal";
+-
+-    @Mock private Context mContext;
+-    @Mock private PackageManager mPackageManager;
+-    @Mock private StorageManager mStorageManager;
+-    @Mock private VirtualMachineManager mVirtualMachineManager;
+-    @Mock private PackageInfo mPackageInfo;
+-
+-    private LinuxTerminalPreferenceController mController;
+-
+-    @Before
+-    public void setup() throws Exception {
+-        MockitoAnnotations.initMocks(this);
+-        doReturn(TERMINAL_PACKAGE_NAME).when(mContext).getString(TERMINAL_PACKAGE_NAME_RESID);
+-
+-        doReturn(mPackageManager).when(mContext).getPackageManager();
+-        doReturn(mPackageInfo)
+-                .when(mPackageManager)
+-                .getPackageInfo(eq(TERMINAL_PACKAGE_NAME), anyInt());
+-
+-        doReturn(mStorageManager).when(mContext).getSystemService(StorageManager.class);
+-        doReturn(STORAGE_MIN_BYTES).when(mStorageManager).getPrimaryStorageSize();
+-
+-        doReturn(mVirtualMachineManager)
+-                .when(mContext)
+-                .getSystemService(VirtualMachineManager.class);
+-        doReturn(CAPABILITY_NON_PROTECTED_VM).when(mVirtualMachineManager).getCapabilities();
+-    }
+-
+-    @Test
+-    public void isAvailable_whenMemoryInsufficient_returnFalse() {
+-        mController = createController(mContext, MEMORY_MIN_BYTES / 2);
+-
+-        assertThat(mController.isAvailable()).isFalse();
+-    }
+-
+-    @Test
+-    public void isAvailable_whenDeviceStorageInsufficient_returnFalse() {
+-        doReturn(STORAGE_MIN_BYTES / 2).when(mStorageManager).getPrimaryStorageSize();
+-
+-        mController = createController(mContext);
+-
+-        assertThat(mController.isAvailable()).isFalse();
+-    }
+-
+-    @Test
+-    public void isAvailable_whenVmNotSupported_returnFalse() {
+-        doReturn(0).when(mVirtualMachineManager).getCapabilities();
+-
+-        mController = createController(mContext);
+-
+-        assertThat(mController.isAvailable()).isFalse();
+-    }
+-
+-    @Test
+-    public void isAvailable_whenPackageExists_returnsTrue() {
+-        mController = createController(mContext);
+-
+-        assertThat(mController.isAvailable()).isTrue();
+-    }
+-
+-    @Test
+-    public void isAvailable_whenPackageNameIsNull_returnsFalse() {
+-        doReturn(null).when(mContext).getString(TERMINAL_PACKAGE_NAME_RESID);
+-
+-        mController = createController(mContext);
+-
+-        assertThat(mController.isAvailable()).isFalse();
+-    }
+-
+-    @Test
+-    public void isAvailable_whenAppDoesNotExist_returnsFalse() throws Exception {
+-        doThrow(new NameNotFoundException())
+-                .when(mPackageManager)
+-                .getPackageInfo(eq(TERMINAL_PACKAGE_NAME), anyInt());
+-
+-        mController = createController(mContext);
+-
+-        assertThat(mController.isAvailable()).isFalse();
+-    }
+-
+-    private LinuxTerminalPreferenceController createController(Context context) {
+-        return createController(context, MEMORY_MIN_BYTES);
+-    }
+-
+-    private LinuxTerminalPreferenceController createController(Context context, long totalMemory) {
+-        return new LinuxTerminalPreferenceController(context) {
+-            @Override
+-            public long getTotalMemory() {
+-                return totalMemory;
+-            }
+-        };
+-    }
+-}

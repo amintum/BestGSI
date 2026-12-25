@@ -1,0 +1,212 @@
+From e11c20393e86eae16c7ba3c53bede3069701cd5d Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 12:48:43 +0800
+Subject: [PATCH] Settings: remove Easter egg tapping
+
+---
+ res/layout/bestgsi_about.xml                  |  2 +-
+ .../bestgsi/BestGsiAboutFragment.java         | 24 --------------
+ .../FirmwareVersionDetailPreference.kt        |  6 ----
+ ...wareVersionDetailPreferenceController.java | 31 ++-----------------
+ .../LineageVersionDetailPreference.kt         |  6 ----
+ ...eageVersionDetailPreferenceController.java | 29 ++---------------
+ 6 files changed, 5 insertions(+), 93 deletions(-)
+
+diff --git a/res/layout/bestgsi_about.xml b/res/layout/bestgsi_about.xml
+index 8a35c96..3c84140 100644
+--- a/res/layout/bestgsi_about.xml
++++ b/res/layout/bestgsi_about.xml
+@@ -37,7 +37,7 @@
+             android:layout_height="wrap_content"
+             android:layout_marginTop="12dp"
+             android:baselineAligned="false">
+-            <LinearLayout style="@style/BestGsiTile" android:id="@+id/bestgsi_android_tile" android:clickable="true" android:focusable="true">
++            <LinearLayout style="@style/BestGsiTile">
+                 <TextView style="@style/BestGsiLabel" android:text="@string/bestgsi_android_title"/>
+                 <TextView style="@style/BestGsiValue" android:id="@+id/bestgsi_android"/>
+             </LinearLayout>
+diff --git a/src/com/android/settings/deviceinfo/bestgsi/BestGsiAboutFragment.java b/src/com/android/settings/deviceinfo/bestgsi/BestGsiAboutFragment.java
+index 32bf92e..7131ddd 100644
+--- a/src/com/android/settings/deviceinfo/bestgsi/BestGsiAboutFragment.java
++++ b/src/com/android/settings/deviceinfo/bestgsi/BestGsiAboutFragment.java
+@@ -17,7 +17,6 @@ import android.os.Handler;
+ import android.os.Looper;
+ import android.os.SystemClock;
+ import android.os.SystemProperties;
+-import android.os.UserManager;
+ import android.os.storage.StorageManager;
+ import android.provider.Settings;
+ import android.text.TextUtils;
+@@ -49,11 +48,8 @@ public class BestGsiAboutFragment extends InstrumentedFragment {
+     private static final String TAG = "BestGsiAbout";
+     private static final String VERSION_PROPERTY = "ro.bestgsi.version";
+     private static final long REFRESH_MS = 1000;
+-    private static final int EGG_TAPS = 3;
+-    private static final long EGG_WINDOW_MS = 500;
+ 
+     private final Handler mHandler = new Handler(Looper.getMainLooper());
+-    private final long[] mHits = new long[EGG_TAPS];
+     private View mRoot;
+ 
+     private final Runnable mRefresh = new Runnable() {
+@@ -82,7 +78,6 @@ public class BestGsiAboutFragment extends InstrumentedFragment {
+         bindLink(R.id.bestgsi_repo, R.string.bestgsi_link_repo);
+         bindLink(R.id.bestgsi_developer, R.string.bestgsi_link_developer);
+         bindLink(R.id.bestgsi_telegram, R.string.bestgsi_link_telegram);
+-        mRoot.findViewById(R.id.bestgsi_android_tile).setOnClickListener(v -> onAndroidTapped());
+         mRoot.findViewById(R.id.bestgsi_more).setOnClickListener(v ->
+                 new SubSettingLauncher(requireContext())
+                         .setDestination(MyDeviceInfoFragment.class.getName())
+@@ -218,23 +213,4 @@ public class BestGsiAboutFragment extends InstrumentedFragment {
+                     Toast.LENGTH_LONG).show();
+         });
+     }
+-
+-    /** Three quick taps on the Android tile open the Android easter egg. */
+-    private void onAndroidTapped() {
+-        System.arraycopy(mHits, 1, mHits, 0, mHits.length - 1);
+-        mHits[mHits.length - 1] = SystemClock.uptimeMillis();
+-        if (mHits[0] < SystemClock.uptimeMillis() - EGG_WINDOW_MS) {
+-            return;
+-        }
+-        final UserManager userManager = requireContext().getSystemService(UserManager.class);
+-        if (userManager.hasUserRestriction(UserManager.DISALLOW_FUN)) {
+-            return;
+-        }
+-        try {
+-            startActivity(new Intent(Intent.ACTION_MAIN).setClassName(
+-                    "android", "com.android.internal.app.PlatLogoActivity"));
+-        } catch (ActivityNotFoundException e) {
+-            Log.w(TAG, "No easter egg", e);
+-        }
+-    }
+ }
+diff --git a/src/com/android/settings/deviceinfo/firmwareversion/FirmwareVersionDetailPreference.kt b/src/com/android/settings/deviceinfo/firmwareversion/FirmwareVersionDetailPreference.kt
+index 9ba5b54..8aff90d 100644
+--- a/src/com/android/settings/deviceinfo/firmwareversion/FirmwareVersionDetailPreference.kt
++++ b/src/com/android/settings/deviceinfo/firmwareversion/FirmwareVersionDetailPreference.kt
+@@ -60,11 +60,6 @@ class FirmwareVersionDetailPreference :
+ 
+     override fun tags(context: Context) = arrayOf(TAG_DEVICE_STATE_PREFERENCE)
+ 
+-    override fun intent(context: Context): Intent? =
+-        Intent(Intent.ACTION_MAIN)
+-            .setClassName("android", PlatLogoActivity::class.java.name)
+-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+-
+     override val supportsWrite = false
+ 
+     override val valueType = String::class.javaObjectType
+@@ -77,7 +72,6 @@ class FirmwareVersionDetailPreference :
+     override fun bind(preference: Preference, metadata: PreferenceMetadata) {
+         super.bind(preference, metadata)
+         preference.isCopyingEnabled = true
+-        preference.onPreferenceClickListener = this
+     }
+ 
+     // return true swallows the click event, while return false will start the intent
+diff --git a/src/com/android/settings/deviceinfo/firmwareversion/FirmwareVersionDetailPreferenceController.java b/src/com/android/settings/deviceinfo/firmwareversion/FirmwareVersionDetailPreferenceController.java
+index 7b0b2a6..81df9a4 100644
+--- a/src/com/android/settings/deviceinfo/firmwareversion/FirmwareVersionDetailPreferenceController.java
++++ b/src/com/android/settings/deviceinfo/firmwareversion/FirmwareVersionDetailPreferenceController.java
+@@ -79,35 +79,8 @@ public class FirmwareVersionDetailPreferenceController extends BasePreferenceCon
+ 
+     @Override
+     public boolean handlePreferenceTreeClick(Preference preference) {
+-        if (!TextUtils.equals(preference.getKey(), getPreferenceKey())) {
+-            return false;
+-        }
+-        if (Utils.isMonkeyRunning()) {
+-            return false;
+-        }
+-        arrayCopy();
+-        mHits[mHits.length - 1] = SystemClock.uptimeMillis();
+-        if (mHits[0] >= (SystemClock.uptimeMillis() - DELAY_TIMER_MILLIS)) {
+-            if (mUserManager.hasUserRestriction(UserManager.DISALLOW_FUN)) {
+-                if (mFunDisallowedAdmin != null && !mFunDisallowedBySystem) {
+-                    RestrictedLockUtils.sendShowAdminSupportDetailsIntent(mContext,
+-                            mFunDisallowedAdmin);
+-                }
+-                Log.d(TAG, "Sorry, no fun for you!");
+-                return true;
+-            }
+-
+-            final Intent intent = new Intent(Intent.ACTION_MAIN)
+-                    .setClassName(
+-                            "android", com.android.internal.app.PlatLogoActivity.class.getName())
+-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+-            try {
+-                mContext.startActivity(intent);
+-            } catch (Exception e) {
+-                Log.e(TAG, "Unable to start activity " + intent.toString());
+-            }
+-        }
+-        return true;
++        // BestGSI: easter egg disabled
++        return false;
+     }
+ 
+     /**
+diff --git a/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreference.kt b/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreference.kt
+index 47434a5..f0a0cd4 100644
+--- a/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreference.kt
++++ b/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreference.kt
+@@ -54,15 +54,9 @@ class LineageVersionDetailPreference :
+ 
+     override fun tags(context: Context) = arrayOf(TAG_DEVICE_STATE_PREFERENCE)
+ 
+-    override fun intent(context: Context): Intent? =
+-        Intent(Intent.ACTION_MAIN)
+-            .setClassName(PLATLOGO_PACKAGE_NAME, PLATLOGO_ACTIVITY_CLASS)
+-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+-
+     override fun bind(preference: Preference, metadata: PreferenceMetadata) {
+         super.bind(preference, metadata)
+         preference.isCopyingEnabled = true
+-        preference.onPreferenceClickListener = this
+     }
+ 
+     override fun getSummary(context: Context): CharSequence =
+diff --git a/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreferenceController.java b/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreferenceController.java
+index 797f7d5..aca47b6 100644
+--- a/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreferenceController.java
++++ b/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreferenceController.java
+@@ -83,33 +83,8 @@ public class LineageVersionDetailPreferenceController extends BasePreferenceCont
+ 
+     @Override
+     public boolean handlePreferenceTreeClick(Preference preference) {
+-        if (!TextUtils.equals(preference.getKey(), getPreferenceKey())) {
+-            return false;
+-        }
+-        if (Utils.isMonkeyRunning()) {
+-            return false;
+-        }
+-        arrayCopy();
+-        mHits[mHits.length - 1] = SystemClock.uptimeMillis();
+-        if (mHits[0] >= (SystemClock.uptimeMillis() - DELAY_TIMER_MILLIS)) {
+-            if (mUserManager.hasUserRestriction(UserManager.DISALLOW_FUN)) {
+-                if (mFunDisallowedAdmin != null && !mFunDisallowedBySystem) {
+-                    RestrictedLockUtils.sendShowAdminSupportDetailsIntent(mContext,
+-                            mFunDisallowedAdmin);
+-                }
+-                Log.d(TAG, "Sorry, no fun for you!");
+-                return true;
+-            }
+-
+-            final Intent intent = new Intent(Intent.ACTION_MAIN)
+-                     .setClassName(PLATLOGO_PACKAGE_NAME, PLATLOGO_ACTIVITY_CLASS);
+-            try {
+-                mContext.startActivity(intent);
+-            } catch (Exception e) {
+-                Log.e(TAG, "Unable to start activity " + intent.toString());
+-            }
+-        }
+-        return true;
++        // BestGSI: easter egg disabled
++        return false;
+     }
+ 
+     /**
+-- 
+2.43.0
+

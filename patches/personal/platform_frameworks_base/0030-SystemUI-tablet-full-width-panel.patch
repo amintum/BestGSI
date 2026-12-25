@@ -1,0 +1,51 @@
+From 788cdcafea016b8a15c6595213af0a9b74bd4ed3 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 18:50:49 +0500
+Subject: [PATCH] SystemUI: tablet full-width panel
+
+---
+ packages/SystemUI/res/values-sw600dp-land/dimens.xml | 2 +-
+ packages/SystemUI/res/values-sw600dp-port/dimens.xml | 2 +-
+ packages/SystemUI/res/values-sw720dp-port/dimens.xml | 2 +-
+ 3 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/packages/SystemUI/res/values-sw600dp-land/dimens.xml b/packages/SystemUI/res/values-sw600dp-land/dimens.xml
+index 4cd2fab11..14214ccb8 100644
+--- a/packages/SystemUI/res/values-sw600dp-land/dimens.xml
++++ b/packages/SystemUI/res/values-sw600dp-land/dimens.xml
+@@ -69,5 +69,5 @@
+          when media is not showing. -->
+     <dimen name="lockscreen_shade_keyguard_transition_vertical_offset">83dp</dimen>
+ 
+-    <dimen name="notification_panel_margin_horizontal">24dp</dimen>
++    <dimen name="notification_panel_margin_horizontal">0dp</dimen>
+ </resources>
+diff --git a/packages/SystemUI/res/values-sw600dp-port/dimens.xml b/packages/SystemUI/res/values-sw600dp-port/dimens.xml
+index 8155f70fe..ec5b755c7 100644
+--- a/packages/SystemUI/res/values-sw600dp-port/dimens.xml
++++ b/packages/SystemUI/res/values-sw600dp-port/dimens.xml
+@@ -15,7 +15,7 @@
+   ~ limitations under the License.
+   -->
+ <resources>
+-    <dimen name="notification_panel_margin_horizontal">48dp</dimen>
++    <dimen name="notification_panel_margin_horizontal">0dp</dimen>
+ 
+     <dimen name="qqs_layout_padding_bottom">16dp</dimen>
+ </resources>
+diff --git a/packages/SystemUI/res/values-sw720dp-port/dimens.xml b/packages/SystemUI/res/values-sw720dp-port/dimens.xml
+index 6f15d3715..b7f308edb 100644
+--- a/packages/SystemUI/res/values-sw720dp-port/dimens.xml
++++ b/packages/SystemUI/res/values-sw720dp-port/dimens.xml
+@@ -23,7 +23,7 @@
+     <dimen name="large_screen_shade_header_left_padding">24dp</dimen>
+     <dimen name="qqs_layout_padding_bottom">40dp</dimen>
+ 
+-    <dimen name="notification_panel_margin_horizontal">80dp</dimen>
++    <dimen name="notification_panel_margin_horizontal">0dp</dimen>
+     <dimen name="notification_side_paddings_single">40dp</dimen>
+ 
+     <dimen name="controls_panel_corner_radius">46dp</dimen>
+-- 
+2.43.0
+

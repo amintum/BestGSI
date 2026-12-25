@@ -1,0 +1,326 @@
+From a391240a90662bb009ac6fe8e7400c607802a04d Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 17:44:50 +0100
+Subject: [PATCH] biometrics: unlock Xiaomi FodEngine devices with the screen
+ off
+
+HyperOS can unlock with the screen off: the finger is placed on the
+sensor area of a dark screen, the screen wakes up and the finger is
+captured. The touch panel can report a finger on the sensor while the
+display is off, but only if FodEngine keeps its FOD mode enabled, which
+it does when the FOD icon state (extCmd 1) stays on.
+
+With persist.sys.phh.xiaomi.fod.screen_off_unlock=true, XiaomiFodState
+keeps the icon state on for the lock screen authentication while the
+display is off and wakes the screen when the panel reports the finger:
+- as a key (scan code 0x152 or KEY_GOTO, declared by focaltech_ts on
+  the POCO X7 Pro), caught in PhoneWindowManager.interceptKeyBeforeQueueing
+  while the device is not interactive,
+- or through fod_press_status, watched with poll() (the panel driver
+  notifies the attribute; the vendor policy lets system_server read it).
+Nothing changes when the option is off, when the lock screen is not
+waiting for a fingerprint or when the display is not off (AOD is left
+as before).
+
+This option and persist.sys.phh.xiaomi.fod.lowlight are now read again
+whenever a fingerprint operation starts, so they apply without a reboot
+(the next time the lock screen starts listening).
+
+Ported from the SCREEN_OFF_UNLOCK option of the Mi FingerFix KernelSU
+module, which works on rodin; its log shows the wake-ups coming mostly
+from the key and sometimes only from fod_press_status.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Ia0427b9db6eb9bb2641f6e6e6ff8ec1e6d32d182
+---
+ .../sensors/fingerprint/XiaomiFodState.java   | 148 ++++++++++++++++--
+ .../server/policy/PhoneWindowManager.java     |   7 +
+ 2 files changed, 146 insertions(+), 9 deletions(-)
+
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/XiaomiFodState.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/XiaomiFodState.java
+index 6946e0e3faf1..0e5ea6676ac9 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/XiaomiFodState.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/XiaomiFodState.java
+@@ -25,20 +25,33 @@ import android.os.Handler;
+ import android.os.HandlerThread;
+ import android.os.IBinder;
+ import android.os.IServiceCallback;
++import android.os.PowerManager;
+ import android.os.Process;
+ import android.os.RemoteException;
+ import android.os.ServiceManager;
++import android.os.SystemClock;
+ import android.os.SystemProperties;
++import android.system.ErrnoException;
++import android.system.Os;
++import android.system.OsConstants;
++import android.system.StructPollfd;
+ import android.util.Slog;
+ import android.util.SparseIntArray;
+ import android.view.Display;
++import android.view.KeyEvent;
+ 
+ import com.android.server.biometrics.sensors.AcquisitionClient;
+ import com.android.server.biometrics.sensors.AuthenticationClient;
+ import com.android.server.biometrics.sensors.EnrollClient;
+ 
++import libcore.io.IoUtils;
++
+ import vendor.xiaomi.hardware.fingerprintextension.IXiaomiFingerprint;
+ 
++import java.io.File;
++import java.io.FileDescriptor;
++import java.io.InterruptedIOException;
++
+ /**
+  * Tells the FodEngine of Xiaomi's fingerprint HAL (mfp-daemon) what the system is doing, the way
+  * HyperOS does it, through the AIDL {@code IXiaomiFingerprint.extCmd(cmd, param)} extension.
+@@ -56,14 +69,32 @@ import vendor.xiaomi.hardware.fingerprintextension.IXiaomiFingerprint;
+  * the dark allowed, 7 keyguard authentication, 18 client (1 SystemUI, 2 Security, 3 payment,
+  * 4 other apps).
+  *
+- * <p>Properties: {@code persist.sys.phh.xiaomi.fod.states=false} disables this,
+- * {@code persist.sys.phh.xiaomi.fod.lowlight=true} allows the dimmed local HBM on the lock
+- * screen in the dark (the HyperOS "low light" option). Both are read at boot.
++ * <p>Unlock with the screen off: the sensor stays armed for the lock screen while the display
++ * is off (the FOD icon state is kept), so the touch panel reports a finger on the sensor area,
++ * as a key (scan code 0x152 or KEY_GOTO) and in {@code fod_press_status}. Either one wakes the
++ * screen, then the local HBM lights up and the finger is captured.
++ *
++ * <p>Properties (set by the Treble app): {@code persist.sys.phh.xiaomi.fod.states=false}
++ * disables all of this (read at boot), {@code persist.sys.phh.xiaomi.fod.lowlight=true} allows
++ * the dimmed local HBM on the lock screen in the dark (the HyperOS "low light" option) and
++ * {@code persist.sys.phh.xiaomi.fod.screen_off_unlock=true} enables the unlock with the screen
++ * off. The last two are read again whenever a fingerprint operation starts.
+  */
+ public final class XiaomiFodState {
+     private static final String TAG = "XiaomiFodState";
+     private static final String SERVICE = IXiaomiFingerprint.DESCRIPTOR + "/default";
+ 
++    private static final String PROP_STATES = "persist.sys.phh.xiaomi.fod.states";
++    private static final String PROP_LOWLIGHT = "persist.sys.phh.xiaomi.fod.lowlight";
++    private static final String PROP_SCREEN_OFF_UNLOCK =
++            "persist.sys.phh.xiaomi.fod.screen_off_unlock";
++
++    private static final String FOD_PRESS_STATUS = "/sys/class/touch/touch_dev/fod_press_status";
++    // Keys of Xiaomi touch panels for a finger on the sensor area (declared e.g. by focaltech_ts
++    // on the POCO X7 Pro).
++    private static final int SCAN_CODE_FOD = 0x152;
++    private static final int SCAN_CODE_FOD_GOTO = 354; // KEY_GOTO
++
+     private static final int CMD_ICON = 1;
+     private static final int CMD_POWER_MODE = 3;
+     private static final int CMD_STATE = 4;
+@@ -101,13 +132,20 @@ public final class XiaomiFodState {
+     private static volatile XiaomiFodState sInstance;
+ 
+     private final Handler mHandler;
++    private final PowerManager mPowerManager;
++
++    /** Lock screen authentication with the screen off and the sensor armed (any thread). */
++    private volatile boolean mWaitingForFinger;
+ 
+     // Everything below is only used on mHandler's thread.
+     private final DisplayManager mDisplayManager;
+     private final SparseIntArray mSent = new SparseIntArray();
+     private IXiaomiFingerprint mHal;
+     private int mOperation = OP_NONE;
++    private boolean mKeyguard;
+     private int mPowerMode = POWER_MODE_ON;
++    private boolean mScreenOffUnlock;
++    private boolean mFodStatusWatcherStarted;
+ 
+     /**
+      * Starts sending the states if the device has the AIDL IXiaomiFingerprint extension and a
+@@ -119,8 +157,8 @@ public final class XiaomiFodState {
+                 || SystemProperties.get("ro.hardware.fp.fod.touch.ctl.version").isEmpty()) {
+             return;
+         }
+-        if (!SystemProperties.getBoolean("persist.sys.phh.xiaomi.fod.states", true)) {
+-            Slog.i(TAG, "Disabled by persist.sys.phh.xiaomi.fod.states");
++        if (!SystemProperties.getBoolean(PROP_STATES, true)) {
++            Slog.i(TAG, "Disabled by " + PROP_STATES);
+             return;
+         }
+         if (!ServiceManager.isDeclared(SERVICE)) {
+@@ -169,10 +207,31 @@ public final class XiaomiFodState {
+         }
+     }
+ 
++    /**
++     * Called by PhoneWindowManager for keys while the device is not interactive. Returns true if
++     * the key is the touch panel reporting a finger on the sensor while the lock screen waits for
++     * it with the screen off; the screen is woken up on the key down.
++     */
++    public static boolean interceptKeyWhileScreenOff(@NonNull KeyEvent event) {
++        final XiaomiFodState s = sInstance;
++        if (s == null || !s.mWaitingForFinger) {
++            return false;
++        }
++        final int scanCode = event.getScanCode();
++        if (scanCode != SCAN_CODE_FOD && scanCode != SCAN_CODE_FOD_GOTO) {
++            return false;
++        }
++        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
++            s.wakeUp("key " + scanCode);
++        }
++        return true;
++    }
++
+     private XiaomiFodState(Context context) {
+         final HandlerThread thread = new HandlerThread(TAG, Process.THREAD_PRIORITY_FOREGROUND);
+         thread.start();
+         mHandler = thread.getThreadHandler();
++        mPowerManager = context.getSystemService(PowerManager.class);
+         mDisplayManager = context.getSystemService(DisplayManager.class);
+         mHandler.post(this::start);
+     }
+@@ -181,10 +240,9 @@ public final class XiaomiFodState {
+         // Initial state, sent when mfp-daemon registers (also after it restarts).
+         mPowerMode = currentPowerMode();
+         mSent.put(CMD_POWER_MODE, mPowerMode);
+-        mSent.put(CMD_LOWLIGHT,
+-                SystemProperties.getBoolean("persist.sys.phh.xiaomi.fod.lowlight", false) ? 1 : 0);
+         mSent.put(CMD_STATE, STATE_IDLE);
+         mSent.put(CMD_ICON, 0);
++        readOptions();
+ 
+         // The display state comes as a separate event with displayListenerPerformanceImprovements
+         // and as part of the display change otherwise.
+@@ -217,6 +275,18 @@ public final class XiaomiFodState {
+         Slog.i(TAG, "Sending HyperOS fingerprint states to " + SERVICE);
+     }
+ 
++    /** The options from the Treble app, applied from the next fingerprint operation on. */
++    private void readOptions() {
++        final int lowlight = SystemProperties.getBoolean(PROP_LOWLIGHT, false) ? 1 : 0;
++        if (mSent.get(CMD_LOWLIGHT, -1) != lowlight) {
++            send(CMD_LOWLIGHT, lowlight);
++        }
++        mScreenOffUnlock = SystemProperties.getBoolean(PROP_SCREEN_OFF_UNLOCK, false);
++        if (mScreenOffUnlock) {
++            startFodStatusWatcher();
++        }
++    }
++
+     private int currentPowerMode() {
+         final Display display = mDisplayManager.getDisplay(Display.DEFAULT_DISPLAY);
+         switch (display != null ? display.getState() : Display.STATE_UNKNOWN) {
+@@ -265,7 +335,9 @@ public final class XiaomiFodState {
+             // The previous operation was not reported as finished.
+             handleFinished();
+         }
++        readOptions();
+         mOperation = op;
++        mKeyguard = op == OP_AUTH && keyguard;
+         switch (op) {
+             case OP_ENROLL:
+                 send(CMD_STATE, STATE_ENROLL);
+@@ -301,6 +373,7 @@ public final class XiaomiFodState {
+                 break;
+         }
+         mOperation = OP_NONE;
++        mKeyguard = false;
+         updateIcon();
+     }
+ 
+@@ -321,12 +394,69 @@ public final class XiaomiFodState {
+         updateIcon();
+     }
+ 
+-    /** The FOD icon is shown while an operation runs and the display is not off. */
++    /**
++     * The FOD icon is shown while an operation runs and the display is not off. With the unlock
++     * with the screen off, the lock screen keeps it while the display is off too.
++     */
+     private void updateIcon() {
+-        final int shown = mOperation != OP_NONE && mPowerMode != POWER_MODE_OFF ? 1 : 0;
++        final boolean screenOffArmed = mScreenOffUnlock && mKeyguard;
++        final int shown = mOperation != OP_NONE
++                && (mPowerMode != POWER_MODE_OFF || screenOffArmed) ? 1 : 0;
+         if (mSent.get(CMD_ICON, -1) != shown) {
+             send(CMD_ICON, shown);
+         }
++        mWaitingForFinger = screenOffArmed && mPowerMode == POWER_MODE_OFF;
++    }
++
++    private void wakeUp(String source) {
++        Slog.i(TAG, "Finger on the sensor with the screen off (" + source + "), waking up");
++        mPowerManager.wakeUp(SystemClock.uptimeMillis(), PowerManager.WAKE_REASON_WAKE_KEY,
++                "android.server.biometrics:XiaomiFod");
++    }
++
++    /** The second source of the finger: the touch panel notifies changes of fod_press_status. */
++    private void startFodStatusWatcher() {
++        if (mFodStatusWatcherStarted || !new File(FOD_PRESS_STATUS).exists()) {
++            return;
++        }
++        mFodStatusWatcherStarted = true;
++        final Thread thread = new Thread(this::watchFodStatus, TAG + ":fod_press_status");
++        thread.setDaemon(true);
++        thread.start();
++    }
++
++    private void watchFodStatus() {
++        FileDescriptor fd = null;
++        try {
++            fd = Os.open(FOD_PRESS_STATUS, OsConstants.O_RDONLY, 0);
++            final byte[] value = new byte[8];
++            final StructPollfd pollFd = new StructPollfd();
++            pollFd.fd = fd;
++            pollFd.events = (short) (OsConstants.POLLPRI | OsConstants.POLLERR);
++            final StructPollfd[] pollFds = {pollFd};
++            // Reading the value arms the sysfs notification.
++            Os.pread(fd, value, 0, value.length, 0);
++            while (true) {
++                try {
++                    Os.poll(pollFds, -1);
++                } catch (ErrnoException e) {
++                    if (e.errno == OsConstants.EINTR) {
++                        continue;
++                    }
++                    throw e;
++                }
++                final int n = Os.pread(fd, value, 0, value.length, 0);
++                if (n > 0 && value[0] == '1' && mWaitingForFinger) {
++                    wakeUp("fod_press_status");
++                }
++                // Never spin if the driver keeps the poll signalled.
++                SystemClock.sleep(20);
++            }
++        } catch (ErrnoException | InterruptedIOException e) {
++            Slog.w(TAG, "Stopped watching " + FOD_PRESS_STATUS, e);
++        } finally {
++            IoUtils.closeQuietly(fd);
++        }
+     }
+ 
+     private static int clientId(String owner) {
+diff --git a/services/core/java/com/android/server/policy/PhoneWindowManager.java b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+index e17c6ae561d5..78b69d505ee1 100644
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -260,6 +260,7 @@ import com.android.server.LocalServices;
+ import com.android.server.LockGuard;
+ import com.android.server.SystemServiceManager;
+ import com.android.server.UiThread;
++import com.android.server.biometrics.sensors.fingerprint.XiaomiFodState;
+ import com.android.server.input.InputManagerInternal;
+ import com.android.server.inputmethod.InputMethodManagerInternal;
+ import com.android.server.pm.UserManagerInternal;
+@@ -5076,6 +5077,12 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+         }
+ 
+         final boolean interactive = (policyFlags & FLAG_INTERACTIVE) != 0;
++
++        // Xiaomi FodEngine: a finger on the under-display sensor while the screen is off.
++        if (!interactive && XiaomiFodState.interceptKeyWhileScreenOff(event)) {
++            return 0;
++        }
++
+         final boolean canceled = event.isCanceled();
+         final int displayId = event.getDisplayId();
+         final boolean isInjected = (policyFlags & WindowManagerPolicy.FLAG_INJECTED) != 0;
+-- 
+2.47.3
+

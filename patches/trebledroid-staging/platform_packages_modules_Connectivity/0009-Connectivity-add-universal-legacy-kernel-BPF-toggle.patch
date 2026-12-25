@@ -1,0 +1,47 @@
+From 97931ef42a5c357688c600e8e5d7c8d360a8e998 Mon Sep 17 00:00:00 2001
+From: doze-off <viniciussadxxx@gmail.com>
+Date: Fri, 20 Nov 2026 06:31:41 +0000
+Subject: [PATCH] Connectivity: add universal legacy-kernel BPF toggle
+
+[24.0: the spoof now only raises kernels older than 5.10.239 and never
+lowers a newer one. Reporting a fixed 5.10.239 made netd abort on 6.1+
+kernels: BpfHandler getsockoptTest() expects EPERM below 6.1 and gets
+EINVAL. With the property off or unset the real version is used, which
+is what kernels without backported 5.10 BPF features need.]
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ bpf/headers/include/bpf/KernelUtils.h | 20 +++++++++++++++-----
+ 1 file changed, 15 insertions(+), 5 deletions(-)
+
+diff --git a/bpf/headers/include/bpf/KernelUtils.h b/bpf/headers/include/bpf/KernelUtils.h
+index 1ee34f0..da7a145 100644
+--- a/bpf/headers/include/bpf/KernelUtils.h
++++ b/bpf/headers/include/bpf/KernelUtils.h
+@@ -35,11 +35,21 @@ static inline unsigned uncachedKernelVersion() {
+     unsigned kver_major = 0;
+     unsigned kver_minor = 0;
+     unsigned kver_sub = 0;
+-    char kver_override[PROP_VALUE_MAX];
+-    int kver_override_len = __system_property_get("ro.bpf.kver_override", kver_override);
+-    if (sscanf(kver_override_len > 0 ? kver_override : buf.release, "%u.%u.%u",
+-               &kver_major, &kver_minor, &kver_sub) < 2) abort();
+-    return KVER(kver_major, kver_minor, kver_sub);
++    char traffic_fallback[PROP_VALUE_MAX] = {};
++    const int prop_len = __system_property_get(
++            "persist.sys.phh.traffic_indicator_fallback",
++            traffic_fallback);
++
++    if (sscanf(buf.release, "%u.%u.%u",
++               &kver_major, &kver_minor, &kver_sub) < 2) {
++    abort();
++    }
++    const unsigned kver = KVER(kver_major, kver_minor, kver_sub);
++    // The spoof only raises older kernels to 5.10.239, never lowers a newer one
++    if (prop_len > 0 && !strcmp(traffic_fallback, "false") && kver < KVER(5, 10, 239)) {
++        return KVER(5, 10, 239);
++    }
++    return kver;
+ }
+ 
+ static const unsigned kernelVer = uncachedKernelVersion();

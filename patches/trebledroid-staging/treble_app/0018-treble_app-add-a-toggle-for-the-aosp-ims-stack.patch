@@ -1,0 +1,206 @@
+From a28591c3cb14fdca5b76cc658f0eca55213a9af0 Mon Sep 17 00:00:00 2001
+From: Langsdorff <131063968+clangsdorff@users.noreply.github.com>
+Date: Thu, 29 Oct 2026 16:24:50 +0300
+Subject: [PATCH 17/19] treble_app: add a toggle for the aosp ims stack
+
+imsstack ships disabled in the system image. add a switch to the ims
+settings that enables or resets the package, then reselects the ims
+overlay. an enabled imsstack wins over any installed ims apk, sets
+persist.sys.phh.ims.aosp and clears the floss prop so only one ap side
+stack is wired up. the switch reads the package state, not a stored
+preference, so it cannot drift from what is actually enabled.
+
+the default grants only rerun when the build fingerprint changes, and
+gsis keep the vendor one, so an imsstack enabled on an existing install
+never gets its runtime permissions. without location it crash loops on
+the cell info listener. grant its requested runtime permissions while
+it is enabled.
+
+[24.0: ported onto this treble app without the Langsdorff FLOSS IMS
+option. The overlay selection also disables the Samsung (slsi) and
+Unisoc (sprd) IMS overlays, otherwise one of them stayed enabled next
+to the selected overlay once it had been picked on an earlier boot.]
+---
+ app/src/main/java/me/phh/treble/app/Ims.kt    | 60 +++++++++++++++----
+ .../java/me/phh/treble/app/ImsSettings.kt     | 22 +++++++
+ app/src/main/res/xml/pref_ims.xml             |  7 +++
+ 3 files changed, 79 insertions(+), 10 deletions(-)
+
+diff --git a/app/src/main/java/me/phh/treble/app/Ims.kt b/app/src/main/java/me/phh/treble/app/Ims.kt
+index 5d490db..e36a446 100644
+--- a/app/src/main/java/me/phh/treble/app/Ims.kt
++++ b/app/src/main/java/me/phh/treble/app/Ims.kt
+@@ -3,6 +3,8 @@ package me.phh.treble.app
+ import android.annotation.SuppressLint
+ import android.content.Context
+ import android.content.SharedPreferences
++import android.content.pm.PackageManager
++import android.content.pm.PermissionInfo
+ import android.hardware.display.DisplayManager
+ import android.net.ConnectivityManager
+ import android.net.Network
+@@ -11,6 +13,7 @@ import android.net.NetworkRequest
+ import android.os.Parcel
+ import android.os.ServiceManager
+ import android.os.SystemProperties
++import android.os.UserHandle
+ import android.preference.PreferenceManager
+ import android.provider.Settings
+ import android.util.Log
+@@ -134,17 +137,59 @@ object Ims: EntryStartup {
+     val gotSPRD by lazy { isSprd && hasHidl("vendor.sprd.hardware.radio@1.0::IExtRadio") }
+     val gotHW by lazy { isHuawei && hasHidl("vendor.huawei.hardware.radio@1.0::IRadio") }
+ 
++    fun isImsStackEnabled(pm: PackageManager) = try {
++        pm.getApplicationEnabledSetting(ImsSettings.imsStackPackage) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
++    } catch (e: IllegalArgumentException) {
++        false
++    }
++
++    // gsis keep the vendor fingerprint, so the default grants never rerun for an imsstack enabled after first boot
++    fun grantImsStackPermissions(pm: PackageManager) {
++        val pkg = try {
++            pm.getPackageInfo(ImsSettings.imsStackPackage, PackageManager.GET_PERMISSIONS)
++        } catch (e: PackageManager.NameNotFoundException) {
++            return
++        }
++        for (permission in pkg.requestedPermissions ?: return) {
++            val info = try {
++                pm.getPermissionInfo(permission, 0)
++            } catch (e: PackageManager.NameNotFoundException) {
++                continue
++            }
++            if (info.protection != PermissionInfo.PROTECTION_DANGEROUS) continue
++            if (pm.checkPermission(permission, pkg.packageName) == PackageManager.PERMISSION_GRANTED) continue
++            try {
++                pm.grantRuntimePermission(pkg.packageName, permission, UserHandle.SYSTEM)
++            } catch (e: Exception) {
++                Log.w("PHH", "Failed granting $permission to ${pkg.packageName}", e)
++            }
++        }
++    }
++
+     override fun startup(ctxt: Context) {
+         if (!ImsSettings.enabled()) return
+-        val gotFloss = ctxt.packageManager.getInstalledPackages(0).find { it.packageName == "me.phh.ims" } != null
+ 
+         val sp = PreferenceManager.getDefaultSharedPreferences(ctxt)
+         sp.registerOnSharedPreferenceChangeListener(spListener)
+ 
+         this.ctxt = WeakReference(ctxt.applicationContext)
+ 
+-        val allOverlays = listOf("me.phh.treble.overlay.mtkims_telephony", "me.phh.treble.overlay.cafims_telephony", "me.phh.treble.overlay.hwims_telephony")
++        selectImsOverlay(ctxt)
++
++        //Refresh parameters on boot
++        spListener.onSharedPreferenceChanged(sp, ImsSettings.requestNetwork)
++    }
++
++    // an enabled imsstack wins over any installed ims apk, so only one ap side stack is wired up
++    fun selectImsOverlay(ctxt: Context) {
++        val gotFloss = ctxt.packageManager.getInstalledPackages(0).find { it.packageName == "me.phh.ims" } != null
++        val gotImsStack = isImsStackEnabled(ctxt.packageManager)
++
++        val allOverlays = listOf("me.phh.treble.overlay.mtkims_telephony", "me.phh.treble.overlay.cafims_telephony", "me.phh.treble.overlay.hwims_telephony",
++                "me.phh.treble.overlay.slsiims_telephony", "me.phh.treble.overlay.sprdims_telephony",
++                "me.phh.treble.overlay.flossims_telephony", "com.android.overlay.imsstack_telephony")
+         val selectOverlay = when {
++            gotImsStack -> "com.android.overlay.imsstack_telephony"
+             gotFloss -> "me.phh.treble.overlay.flossims_telephony"
+             gotMtkP || gotMtkQ || gotMtkR || gotMtkS || gotMtkAidl -> "me.phh.treble.overlay.mtkims_telephony"
+             gotQcomHidl || gotQcomAidl -> "me.phh.treble.overlay.cafims_telephony"
+@@ -153,19 +198,14 @@ object Ims: EntryStartup {
+             gotHW -> "me.phh.treble.overlay.hwims_telephony"
+             else -> null
+         }
+-        if (gotFloss) {
+-            Misc.safeSetprop("persist.sys.phh.ims.floss", "true")
+-        } else {
+-            Misc.safeSetprop("persist.sys.phh.ims.floss", "false")
+-        }
++        if (gotImsStack) grantImsStackPermissions(ctxt.packageManager)
++        Misc.safeSetprop("persist.sys.phh.ims.aosp", if (gotImsStack) "true" else "false")
++        Misc.safeSetprop("persist.sys.phh.ims.floss", if (gotFloss && !gotImsStack) "true" else "false")
+         if(selectOverlay != null) {
+             allOverlays
+                     .filter { it != selectOverlay }
+                     .forEach { OverlayPicker.setOverlayEnabled(it, false) }
+             OverlayPicker.setOverlayEnabled(selectOverlay, true)
+         }
+-
+-        //Refresh parameters on boot
+-        spListener.onSharedPreferenceChanged(sp, ImsSettings.requestNetwork)
+     }
+ }
+diff --git a/app/src/main/java/me/phh/treble/app/ImsSettings.kt b/app/src/main/java/me/phh/treble/app/ImsSettings.kt
+index 37d87b7..44ae788 100644
+--- a/app/src/main/java/me/phh/treble/app/ImsSettings.kt
++++ b/app/src/main/java/me/phh/treble/app/ImsSettings.kt
+@@ -6,6 +6,7 @@ import android.app.DownloadManager
+ import android.app.PendingIntent
+ import android.content.*
+ import android.content.pm.PackageInstaller
++import android.content.pm.PackageManager
+ import android.hardware.display.DisplayManager
+ import android.net.Uri
+ import android.os.Build
+@@ -19,6 +20,7 @@ import android.widget.Toast
+ import androidx.core.content.FileProvider
+ import androidx.preference.ListPreference
+ import androidx.preference.Preference
++import androidx.preference.SwitchPreference
+ import dalvik.system.PathClassLoader
+ import java.io.ByteArrayInputStream
+ import java.io.File
+@@ -29,6 +31,8 @@ object ImsSettings : Settings {
+     val createApn = "key_ims_create_apn"
+     val forceEnableSettings = "key_ims_force_enable_setting"
+     val installImsApk = "key_ims_install_apn"
++    val useImsStack = "key_ims_use_imsstack"
++    val imsStackPackage = "com.android.imsstack"
+ 
+     fun checkHasPhhSignature(): Boolean {
+         try {
+@@ -105,6 +109,24 @@ class ImsSettingsFragment : SettingsFragment() {
+             return@setOnPreferenceClickListener true
+         }
+ 
++        // the package ships disabled, so its enabled state is the source of truth, not the preference
++        val useImsStack = findPreference<SwitchPreference>(ImsSettings.useImsStack)
++        useImsStack!!.isChecked = Ims.isImsStackEnabled(activity.packageManager)
++        useImsStack.setOnPreferenceChangeListener { _, newValue ->
++            val ctxt = activity.applicationContext
++            val state = if (newValue as Boolean) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
++                    else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
++            try {
++                ctxt.packageManager.setApplicationEnabledSetting(ImsSettings.imsStackPackage, state, 0)
++            } catch (e: IllegalArgumentException) {
++                Toast.makeText(ctxt, "AOSP IMS stack is not part of this build", Toast.LENGTH_LONG).show()
++                return@setOnPreferenceChangeListener false
++            }
++            Ims.selectImsOverlay(ctxt)
++            Toast.makeText(ctxt, "Reboot to apply the IMS change", Toast.LENGTH_LONG).show()
++            true
++        }
++
+         val installIms = findPreference<Preference>(ImsSettings.installImsApk)
+ 
+         Log.d("PHH", "MTK P radio = ${Ims.gotMtkP}")
+diff --git a/app/src/main/res/xml/pref_ims.xml b/app/src/main/res/xml/pref_ims.xml
+index 3c5d646..2446420 100644
+--- a/app/src/main/res/xml/pref_ims.xml
++++ b/app/src/main/res/xml/pref_ims.xml
+@@ -3,6 +3,13 @@
+ 	xmlns:android="http://schemas.android.com/apk/res/android">
+     <Preference android:title="Create IMS APN"
+         android:key="key_ims_create_apn" />
++    <SwitchPreference
++        android:defaultValue="false"
++        android:persistent="false"
++        android:key="key_ims_use_imsstack"
++        android:title="Use the AOSP IMS stack"
++        android:summaryOff="Experimental. Runs VoLTE on the AP like FlossIMS, takes priority over any installed IMS APK"
++        android:summaryOn="Active. If VoLTE stays off after a reboot, set it to Forced available in Settings &gt; Network &amp; internet &gt; SIMs &gt; Carrier settings overrides" />
+     <Preference android:title="Download and install IMS APK"
+         android:key="key_ims_install_apn" />
+     <SwitchPreference

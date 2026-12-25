@@ -1,0 +1,40 @@
+From f609dffe4a2c6b1d57573e1c5a2aeba2c4802df2 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 17:20:13 +0500
+Subject: [PATCH] WindowManager: disable flag secure everywhere
+
+---
+ .../com/android/server/wm/WindowManagerService.java   | 11 ++++++-----
+ 1 file changed, 6 insertions(+), 5 deletions(-)
+
+diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java b/services/core/java/com/android/server/wm/WindowManagerService.java
+index e0fb1bb17..1084ccf3e 100644
+--- a/services/core/java/com/android/server/wm/WindowManagerService.java
++++ b/services/core/java/com/android/server/wm/WindowManagerService.java
+@@ -1058,17 +1058,18 @@ public class WindowManagerService extends IWindowManager.Stub
+         }
+ 
+         void updateDisableSecureWindows() {
+-            if (!SystemProperties.getBoolean(SYSTEM_DEBUGGABLE, false)) {
+-                return;
+-            }
+-
++            // BestGSI: works on every build, and is ON by default (the user can turn it off).
+             boolean disableSecureWindows;
+             try {
+                 disableSecureWindows = Settings.Secure.getIntForUser(mContext.getContentResolver(),
+                         Settings.Secure.DISABLE_SECURE_WINDOWS, 0) != 0;
+             } catch (Settings.SettingNotFoundException e) {
+-                disableSecureWindows = false;
++                disableSecureWindows = true;
+             }
++            // BestGSI: also tell SurfaceFlinger, so secure layers drawn inside apps
++            // (for example secure video surfaces) are not blacked out either.
++            SystemProperties.set("persist.sys.ignore_secure",
++                    disableSecureWindows ? "true" : "false");
+             if (mDisableSecureWindows == disableSecureWindows) {
+                 return;
+             }
+-- 
+2.43.0
+

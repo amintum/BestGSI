@@ -1,0 +1,27 @@
+From 5935a8e616f1678ee5e7d16a06f84e3755aaa8a0 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 16:06:50 +0500
+Subject: [PATCH] SystemUI: fix unlocked content bottom return type
+
+Cast Math.max to int in getUnlockedContentBottom() since
+mQuickQsHeaderHeight is a float.
+---
+ .../com/android/systemui/shade/QuickSettingsControllerImpl.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java b/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java
+index 1143eeaab..eb6179194 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java
++++ b/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java
+@@ -1651,7 +1651,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+     }
+ 
+     int getUnlockedContentBottom() {
+-        return Math.max(isQsFragmentCreated() ? mQs.getQsContentHeight() : 0,
++        return (int) Math.max(isQsFragmentCreated() ? mQs.getQsContentHeight() : 0,
+                 mQuickQsHeaderHeight);
+     }
+ 
+-- 
+2.43.0
+

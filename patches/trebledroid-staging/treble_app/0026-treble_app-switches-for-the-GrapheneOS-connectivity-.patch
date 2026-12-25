@@ -1,0 +1,105 @@
+From b522c9be69241e3f064ea23f3ec8673f3337fc68 Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 12:32:59 +0100
+Subject: [PATCH] treble_app: switches for the GrapheneOS connectivity check
+ and NTP pool
+
+Add a "Network services" category under Misc with two switches, both
+off by default so the phone behaves like stock LineageOS:
+
+- "GrapheneOS connectivity check servers" sets captive_portal_http_url,
+  captive_portal_https_url, captive_portal_fallback_url and
+  captive_portal_other_fallback_urls to the GrapheneOS servers.
+  NetworkMonitor (and CaptivePortalLogin for its fallback) read these
+  global settings before the built-in Google servers.
+- "NTP pool for the network time" sets ntp_server, which wins over
+  config_ntpServers, to ntp://2.android.pool.ntp.org.
+
+Turning a switch off clears its settings, which brings the defaults
+back.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/src/main/java/me/phh/treble/app/Misc.kt   | 21 +++++++++++++++++++
+ .../java/me/phh/treble/app/MiscSettings.kt    |  2 ++
+ app/src/main/res/xml/pref_misc.xml            | 12 +++++++++++
+ 3 files changed, 35 insertions(+)
+
+diff --git a/app/src/main/java/me/phh/treble/app/Misc.kt b/app/src/main/java/me/phh/treble/app/Misc.kt
+index 2980203..acf62ca 100644
+--- a/app/src/main/java/me/phh/treble/app/Misc.kt
++++ b/app/src/main/java/me/phh/treble/app/Misc.kt
+@@ -76,6 +76,13 @@ object Misc: EntryStartup {
+     }
+ 
+     lateinit var ctxt: WeakReference<Context>
++
++    // The connectivity check and captive portal servers of GrapheneOS
++    private val grapheneosConnectivityCheckUrls = listOf(
++        "captive_portal_http_url" to "http://connectivitycheck.grapheneos.network/generate_204",
++        "captive_portal_https_url" to "https://connectivitycheck.grapheneos.network/generate_204",
++        "captive_portal_fallback_url" to "http://grapheneos.online/gen_204",
++        "captive_portal_other_fallback_urls" to "http://grapheneos.online/generate_204")
+     val spListener = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
+         val c = ctxt.get()
+         if(c == null) return@OnSharedPreferenceChangeListener
+@@ -427,6 +434,20 @@ object Misc: EntryStartup {
+                 val value = sp.getBoolean(key, false)
+                 SystemProperties.set("persist.sys.phh.traffic_indicator_fallback", if (value) "false" else "true")
+             }
++            MiscSettings.grapheneosConnectivityCheck -> {
++                // NetworkMonitor and CaptivePortalLogin read these global settings before their
++                // built-in Google servers; clearing them brings the defaults back
++                val value = sp.getBoolean(key, false)
++                for ((name, url) in grapheneosConnectivityCheckUrls) {
++                    Settings.Global.putString(c.contentResolver, name, if (value) url else null)
++                }
++            }
++            MiscSettings.ntpPool -> {
++                // Settings.Global.NTP_SERVER, which wins over config_ntpServers
++                val value = sp.getBoolean(key, false)
++                Settings.Global.putString(c.contentResolver, "ntp_server",
++                        if (value) "ntp://2.android.pool.ntp.org" else null)
++            }
+             MiscSettings.keyguardChargingDetails -> {
+                 // SystemUI reads it on every refresh, so it applies at once
+                 val value = sp.getBoolean(key, true)
+diff --git a/app/src/main/java/me/phh/treble/app/MiscSettings.kt b/app/src/main/java/me/phh/treble/app/MiscSettings.kt
+index c797bd2..46d6c56 100644
+--- a/app/src/main/java/me/phh/treble/app/MiscSettings.kt
++++ b/app/src/main/java/me/phh/treble/app/MiscSettings.kt
+@@ -65,6 +65,8 @@ object MiscSettings : Settings {
+     val treatVirtualSensorsAsReal = "key_misc_treat_virtual_sensors_as_real"
+     val bpfSpoofKernelVersion = "key_misc_bpf_spoof_kernel_version"
+     val keyguardChargingDetails = "key_misc_keyguard_charging_details"
++    val grapheneosConnectivityCheck = "key_misc_grapheneos_connectivity_check"
++    val ntpPool = "key_misc_ntp_pool"
+ 
+     override fun enabled() = true
+ }
+diff --git a/app/src/main/res/xml/pref_misc.xml b/app/src/main/res/xml/pref_misc.xml
+index 9ead2a6..f9f7a3a 100644
+--- a/app/src/main/res/xml/pref_misc.xml
++++ b/app/src/main/res/xml/pref_misc.xml
+@@ -15,6 +15,18 @@
+             android:key="key_misc_mobile_signal"
+             android:title="Signal meter method" />
+     </PreferenceCategory>
++    <PreferenceCategory android:title="Network services">
++        <SwitchPreference
++            android:defaultValue="false"
++            android:key="key_misc_grapheneos_connectivity_check"
++            android:title="GrapheneOS connectivity check servers"
++            android:summary="Check internet access and captive portals with the GrapheneOS servers instead of Google's. Applies on the next network connection" />
++        <SwitchPreference
++            android:defaultValue="false"
++            android:key="key_misc_ntp_pool"
++            android:title="NTP pool for the network time"
++            android:summary="Get the network time from 2.android.pool.ntp.org instead of time.android.com" />
++    </PreferenceCategory>
+     <PreferenceCategory android:title="Audio">
+         <SwitchPreference
+             android:defaultValue="false"
+-- 
+2.47.3
+

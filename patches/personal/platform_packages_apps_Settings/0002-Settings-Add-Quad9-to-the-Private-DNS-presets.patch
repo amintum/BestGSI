@@ -1,0 +1,128 @@
+From 0a87da0a5d3e6c562ad5958e1800835e1e69c222 Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 03:02:10 +0100
+Subject: [PATCH] Settings: Add Quad9 to the Private DNS presets
+
+Add a "Quad9 DNS" choice next to the existing Cloudflare preset in the
+Private DNS dialog. Selecting it stores the provider hostname
+dns.quad9.net in the regular "hostname" mode (DNS-over-TLS), exactly
+like the Cloudflare preset does, and the summary shows "Quad9 DNS".
+
+The default mode is not changed: it stays "Automatic", which keeps
+using the DNS server provided by the network, so local domains keep
+working unless the user picks a provider.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ res/layout/private_dns_mode_dialog.xml           |  4 ++++
+ res/values/cm_strings.xml                        |  2 ++
+ .../network/PrivateDnsModeDialogPreference.java  | 16 ++++++++++++++++
+ .../network/PrivateDnsPreferenceController.java  |  5 +++++
+ 4 files changed, 27 insertions(+)
+
+diff --git a/res/layout/private_dns_mode_dialog.xml b/res/layout/private_dns_mode_dialog.xml
+index 3fc45db..cd53c01 100644
+--- a/res/layout/private_dns_mode_dialog.xml
++++ b/res/layout/private_dns_mode_dialog.xml
+@@ -41,6 +41,10 @@
+                 android:id="@+id/private_dns_mode_cloudflare"
+                 layout="@layout/preference_widget_dialog_radiobutton"/>
+ 
++            <include
++                android:id="@+id/private_dns_mode_quad9"
++                layout="@layout/preference_widget_dialog_radiobutton"/>
++
+             <include
+                 android:id="@+id/private_dns_mode_opportunistic"
+                 layout="@layout/preference_widget_dialog_radiobutton"/>
+diff --git a/res/values/cm_strings.xml b/res/values/cm_strings.xml
+index 8b8d9ff..42f54e4 100644
+--- a/res/values/cm_strings.xml
++++ b/res/values/cm_strings.xml
+@@ -19,6 +19,8 @@
+     <string name="private_dns_mode_cloudflare" translatable="false">Cloudflare DNS</string>
+     <!-- Alternative: 1dot1dot1dot1.cloudflare-dns.com -->
+     <string name="private_dns_hostname_cloudflare" translatable="false">one.one.one.one</string>
++    <string name="private_dns_mode_quad9" translatable="false">Quad9 DNS</string>
++    <string name="private_dns_hostname_quad9" translatable="false">dns.quad9.net</string>
+ 
+     <!-- Advanced keyboard settings -->
+     <string name="keyboard_extras_title">Extras</string>
+diff --git a/src/com/android/settings/network/PrivateDnsModeDialogPreference.java b/src/com/android/settings/network/PrivateDnsModeDialogPreference.java
+index 1c5258d..8190560 100644
+--- a/src/com/android/settings/network/PrivateDnsModeDialogPreference.java
++++ b/src/com/android/settings/network/PrivateDnsModeDialogPreference.java
+@@ -74,11 +74,13 @@ public class PrivateDnsModeDialogPreference extends CustomDialogPreferenceCompat
+ 
+     // Only used in Settings, update on additions to ConnectivitySettingsUtils
+     private static final int PRIVATE_DNS_MODE_CLOUDFLARE = 4;
++    private static final int PRIVATE_DNS_MODE_QUAD9 = 5;
+ 
+     static {
+         PRIVATE_DNS_MAP = new HashMap<>();
+         PRIVATE_DNS_MAP.put(PRIVATE_DNS_MODE_OFF, R.id.private_dns_mode_off);
+         PRIVATE_DNS_MAP.put(PRIVATE_DNS_MODE_CLOUDFLARE, R.id.private_dns_mode_cloudflare);
++        PRIVATE_DNS_MAP.put(PRIVATE_DNS_MODE_QUAD9, R.id.private_dns_mode_quad9);
+         PRIVATE_DNS_MAP.put(PRIVATE_DNS_MODE_OPPORTUNISTIC, R.id.private_dns_mode_opportunistic);
+         PRIVATE_DNS_MAP.put(PRIVATE_DNS_MODE_PROVIDER_HOSTNAME, R.id.private_dns_mode_provider);
+     }
+@@ -146,8 +148,12 @@ public class PrivateDnsModeDialogPreference extends CustomDialogPreferenceCompat
+                     ConnectivitySettingsManager.getPrivateDnsHostname(context);
+             final String cloudflareHostname =
+                     context.getString(R.string.private_dns_hostname_cloudflare);
++            final String quad9Hostname =
++                    context.getString(R.string.private_dns_hostname_quad9);
+             if (privateDnsHostname.equals(cloudflareHostname)) {
+                 mMode = PRIVATE_DNS_MODE_CLOUDFLARE;
++            } else if (privateDnsHostname.equals(quad9Hostname)) {
++                mMode = PRIVATE_DNS_MODE_QUAD9;
+             }
+         }
+         mRadioGroup = view.findViewById(R.id.private_dns_radio_group);
+@@ -160,6 +166,9 @@ public class PrivateDnsModeDialogPreference extends CustomDialogPreferenceCompat
+         final RadioButton cloudflareRadioButton =
+                 view.findViewById(R.id.private_dns_mode_cloudflare);
+         cloudflareRadioButton.setText(R.string.private_dns_mode_cloudflare);
++        final RadioButton quad9RadioButton =
++                view.findViewById(R.id.private_dns_mode_quad9);
++        quad9RadioButton.setText(R.string.private_dns_mode_quad9);
+         final RadioButton opportunisticRadioButton =
+                 view.findViewById(R.id.private_dns_mode_opportunistic);
+         opportunisticRadioButton.setText(
+@@ -197,6 +206,8 @@ public class PrivateDnsModeDialogPreference extends CustomDialogPreferenceCompat
+             mMode = PRIVATE_DNS_MODE_OFF;
+         } else if (checkedId == R.id.private_dns_mode_cloudflare) {
+             mMode = PRIVATE_DNS_MODE_CLOUDFLARE;
++        } else if (checkedId == R.id.private_dns_mode_quad9) {
++            mMode = PRIVATE_DNS_MODE_QUAD9;
+         } else if (checkedId == R.id.private_dns_mode_opportunistic) {
+             mMode = PRIVATE_DNS_MODE_OPPORTUNISTIC;
+         } else if (checkedId == R.id.private_dns_mode_provider) {
+@@ -292,6 +303,11 @@ public class PrivateDnsModeDialogPreference extends CustomDialogPreferenceCompat
+                     context.getString(R.string.private_dns_hostname_cloudflare);
+             ConnectivitySettingsManager.setPrivateDnsHostname(context, cloudflareHostname);
+             modeToSet = PRIVATE_DNS_MODE_PROVIDER_HOSTNAME;
++        } else if (mMode == PRIVATE_DNS_MODE_QUAD9) {
++            final String quad9Hostname =
++                    context.getString(R.string.private_dns_hostname_quad9);
++            ConnectivitySettingsManager.setPrivateDnsHostname(context, quad9Hostname);
++            modeToSet = PRIVATE_DNS_MODE_PROVIDER_HOSTNAME;
+         }
+ 
+         ConnectivitySettingsManager.setPrivateDnsMode(context, modeToSet);
+diff --git a/src/com/android/settings/network/PrivateDnsPreferenceController.java b/src/com/android/settings/network/PrivateDnsPreferenceController.java
+index 9a80d0d..fde3da4 100644
+--- a/src/com/android/settings/network/PrivateDnsPreferenceController.java
++++ b/src/com/android/settings/network/PrivateDnsPreferenceController.java
+@@ -149,6 +149,11 @@ public class PrivateDnsPreferenceController extends BasePreferenceController
+                 if (privateDnsHostname.equals(cloudflareHostname)) {
+                     return res.getString(R.string.private_dns_mode_cloudflare);
+                 }
++                final String quad9Hostname =
++                        res.getString(R.string.private_dns_hostname_quad9);
++                if (privateDnsHostname.equals(quad9Hostname)) {
++                    return res.getString(R.string.private_dns_mode_quad9);
++                }
+                 return privateDnsHostname;
+         }
+         return "";

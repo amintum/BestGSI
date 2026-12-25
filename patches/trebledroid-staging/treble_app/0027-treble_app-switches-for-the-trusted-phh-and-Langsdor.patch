@@ -1,0 +1,88 @@
+From 4bc138ed49898cc0e5f59ff77b227aab60a6de76 Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 13:34:14 +0100
+Subject: [PATCH] treble_app: switches for the trusted phh and Langsdorff keys
+
+Add a "Security" category under Misc with "Trust apps signed by phh"
+and "Trust apps signed by Langsdorff". They set
+persist.sys.phh.trust_phh_key and persist.sys.phh.trust_langsdorff_key,
+which the package manager reads on install and at boot. Both are on by
+default, as before; turning one off takes the system rights away from
+apps signed with that key after the next reboot. The switches start
+from the current property values.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/src/main/java/me/phh/treble/app/Misc.kt         | 11 +++++++++++
+ app/src/main/java/me/phh/treble/app/MiscSettings.kt |  2 ++
+ app/src/main/res/xml/pref_misc.xml                  | 12 ++++++++++++
+ 3 files changed, 25 insertions(+)
+
+diff --git a/app/src/main/java/me/phh/treble/app/Misc.kt b/app/src/main/java/me/phh/treble/app/Misc.kt
+index acf62ca..e5883c1 100644
+--- a/app/src/main/java/me/phh/treble/app/Misc.kt
++++ b/app/src/main/java/me/phh/treble/app/Misc.kt
+@@ -448,6 +448,15 @@ object Misc: EntryStartup {
+                 Settings.Global.putString(c.contentResolver, "ntp_server",
+                         if (value) "ntp://2.android.pool.ntp.org" else null)
+             }
++            MiscSettings.trustPhhKey -> {
++                // read by the package manager on install and at boot
++                val value = sp.getBoolean(key, true)
++                SystemProperties.set("persist.sys.phh.trust_phh_key", if (value) "true" else "false")
++            }
++            MiscSettings.trustLangsdorffKey -> {
++                val value = sp.getBoolean(key, true)
++                SystemProperties.set("persist.sys.phh.trust_langsdorff_key", if (value) "true" else "false")
++            }
+             MiscSettings.keyguardChargingDetails -> {
+                 // SystemUI reads it on every refresh, so it applies at once
+                 val value = sp.getBoolean(key, true)
+@@ -474,6 +483,8 @@ object Misc: EntryStartup {
+             sp.edit().putBoolean(MiscSettings.headsetFix, HuaweiSettings.enabled()).commit()
+         sp.edit().putBoolean(MiscSettings.sysbta, SystemProperties.getBoolean("persist.bluetooth.system_audio_hal.enabled", false)).apply()
+         sp.edit().putBoolean(MiscSettings.keyguardChargingDetails, SystemProperties.getBoolean("persist.sys.phh.keyguard_charging_details", true)).apply()
++        sp.edit().putBoolean(MiscSettings.trustPhhKey, SystemProperties.getBoolean("persist.sys.phh.trust_phh_key", true)).apply()
++        sp.edit().putBoolean(MiscSettings.trustLangsdorffKey, SystemProperties.getBoolean("persist.sys.phh.trust_langsdorff_key", true)).apply()
+         spListener.onSharedPreferenceChanged(sp, MiscSettings.headsetFix)
+         spListener.onSharedPreferenceChanged(sp, MiscSettings.bluetooth)
+         spListener.onSharedPreferenceChanged(sp, MiscSettings.displayFps)
+diff --git a/app/src/main/java/me/phh/treble/app/MiscSettings.kt b/app/src/main/java/me/phh/treble/app/MiscSettings.kt
+index 46d6c56..2fb66a1 100644
+--- a/app/src/main/java/me/phh/treble/app/MiscSettings.kt
++++ b/app/src/main/java/me/phh/treble/app/MiscSettings.kt
+@@ -67,6 +67,8 @@ object MiscSettings : Settings {
+     val keyguardChargingDetails = "key_misc_keyguard_charging_details"
+     val grapheneosConnectivityCheck = "key_misc_grapheneos_connectivity_check"
+     val ntpPool = "key_misc_ntp_pool"
++    val trustPhhKey = "key_misc_trust_phh_key"
++    val trustLangsdorffKey = "key_misc_trust_langsdorff_key"
+ 
+     override fun enabled() = true
+ }
+diff --git a/app/src/main/res/xml/pref_misc.xml b/app/src/main/res/xml/pref_misc.xml
+index f9f7a3a..3ec656a 100644
+--- a/app/src/main/res/xml/pref_misc.xml
++++ b/app/src/main/res/xml/pref_misc.xml
+@@ -27,6 +27,18 @@
+             android:title="NTP pool for the network time"
+             android:summary="Get the network time from 2.android.pool.ntp.org instead of time.android.com" />
+     </PreferenceCategory>
++    <PreferenceCategory android:title="Security">
++        <SwitchPreference
++            android:defaultValue="true"
++            android:key="key_misc_trust_phh_key"
++            android:title="Trust apps signed by phh"
++            android:summary="Apps signed with phh's key, such as his IMS apps, are installed and run like system apps. Installed apps follow after a reboot" />
++        <SwitchPreference
++            android:defaultValue="true"
++            android:key="key_misc_trust_langsdorff_key"
++            android:title="Trust apps signed by Langsdorff"
++            android:summary="Apps signed with Langsdorff's key, such as FlossIMS, are installed and run like system apps. Installed apps follow after a reboot" />
++    </PreferenceCategory>
+     <PreferenceCategory android:title="Audio">
+         <SwitchPreference
+             android:defaultValue="false"
+-- 
+2.47.3
+

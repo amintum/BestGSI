@@ -1,0 +1,60 @@
+From 7c1fa904aa73ce3aa6e2e5eb21320b157b6a7c9d Mon Sep 17 00:00:00 2001
+From: doze-off <viniciussadxxx@gmail.com>
+Date: Sat, 28 Nov 2026 19:49:50 +0000
+Subject: [PATCH 2/2] DnsBpfHelper: Treat missing BPF maps as degraded
+
+When the BPF maps required by DnsBpfHelper are not present (ENOENT),
+treat this as a degraded configuration instead of a fatal error. Log a
+warning and continue without BPF so resolv_init() does not abort.
+
+This complements the DnsProxyListener patch by making the BPF helper
+itself tolerant to missing BPF infrastructure.
+
+---
+ bpf/dns_helper/DnsBpfHelper.cpp | 22 +++++++++++++++++-----
+ 1 file changed, 17 insertions(+), 5 deletions(-)
+
+diff --git a/bpf/dns_helper/DnsBpfHelper.cpp b/bpf/dns_helper/DnsBpfHelper.cpp
+index 835efee..03ac840 100644
+--- a/bpf/dns_helper/DnsBpfHelper.cpp
++++ b/bpf/dns_helper/DnsBpfHelper.cpp
+@@ -57,9 +57,8 @@ static inline void waitForNetProgsLoaded() {
+ 
+ base::Result<void> DnsBpfHelper::init() {
+   if (!android::modules::sdklevel::IsAtLeastT()) {
+-    LOG(INFO) << "performing Android S mainline NetBpfload magic!";
++    LOG(INFO) << "performing Android S mainline NetBpfLoad magic!";
+     if (!mainlineNetBpfLoadDone()) {
+-      // We're on S/Sv2 & it's the first time netd is starting up (unless crashlooping)
+       if (!base::SetProperty("ctl.start", "mdnsd_netbpfload")) {
+         LOG(ERROR) << "Failed to set property ctl.start=mdnsd_netbpfload, see dmesg for reason.";
+         return base::Error(ENOEXEC);
+@@ -72,9 +71,22 @@ base::Result<void> DnsBpfHelper::init() {
+     return {};
+   }
+ 
+-  RETURN_IF_RESULT_NOT_OK(mConfigurationMap.init(CONFIGURATION_MAP_PATH));
+-  RETURN_IF_RESULT_NOT_OK(mUidOwnerMap.init(UID_OWNER_MAP_PATH));
+-  RETURN_IF_RESULT_NOT_OK(mDataSaverEnabledMap.init(DATA_SAVER_ENABLED_MAP_PATH));
++  auto initOrDegrade = [](auto& map, const char* path) -> base::Result<void> {
++    auto res = map.init(path);
++    if (!res.ok()) {
++      if (res.error().code() == ENOENT) {
++        LOG(WARNING) << "BPF map " << path
++        << " not available on this kernel, continuing without BPF";
++        return {};
++      }
++      return res.error();
++    }
++    return {};
++  };
++
++  RETURN_IF_RESULT_NOT_OK(initOrDegrade(mConfigurationMap, CONFIGURATION_MAP_PATH));
++  RETURN_IF_RESULT_NOT_OK(initOrDegrade(mUidOwnerMap, UID_OWNER_MAP_PATH));
++  RETURN_IF_RESULT_NOT_OK(initOrDegrade(mDataSaverEnabledMap, DATA_SAVER_ENABLED_MAP_PATH));
+   return {};
+ }
+ 
+-- 
+2.43.0
+

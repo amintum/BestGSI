@@ -1,0 +1,1465 @@
+From 2aa0a177d4d880d2b68043f77afcda15e7a1c267 Mon Sep 17 00:00:00 2001
+From: "Christopher A. Williamson" <contact@chrisaw.io>
+Date: Thu, 26 Feb 2026 11:23:00 +0000
+Subject: [PATCH] Add Unihertz 8849 hardware controls
+
+[24.0: without the Hardening section. RestlessOS's version also replaced
+app/libs/vendor.mediatek.hardware.agolddaemon-V1-java.jar with a jar built
+from the fixed AIDL; that binary part was lost in the first 24.0 port and
+ended up as a deletion, so the app did not compile (this code and Misc.kt
+import its classes). The jar shipped in treble_app (Nov 2024) was generated
+from the old AIDL with cmd(String, IAgoldDaemon); phh fixed it in
+vendor_interfaces a2271d2 "agold aild -- fix cb" to
+cmd(String, IAgoldDaemonCallback), which this code uses. The jar is
+regenerated here from that fixed frozen version 1 (aidl --structured
+--stability=vintf --version=1 --hash=36df88f1..., javac 17), versioned like
+the upstream one, so the no-op callback implements getInterfaceVersion()
+and getInterfaceHash() as a versioned AIDL Stub must.]
+---
+ ....mediatek.hardware.agolddaemon-V1-java.jar | Bin 14002 -> 12618 bytes
+ .../java/me/phh/treble/app/EntryService.kt    |   1 +
+ .../me/phh/treble/app/SettingsActivity.kt     |   3 +
+ .../java/me/phh/treble/app/Unihertz8849.kt    | 674 ++++++++++++++++++
+ .../me/phh/treble/app/Unihertz8849Settings.kt | 125 ++++
+ .../main/res/values/arrays_unihertz8849.xml   |  43 ++
+ app/src/main/res/xml/pref_headers.xml         |   3 +
+ app/src/main/res/xml/pref_unihertz8849.xml    |  65 ++
+ 8 files changed, 914 insertions(+)
+ create mode 100644 app/src/main/java/me/phh/treble/app/Unihertz8849.kt
+ create mode 100644 app/src/main/java/me/phh/treble/app/Unihertz8849Settings.kt
+ create mode 100644 app/src/main/res/values/arrays_unihertz8849.xml
+ create mode 100644 app/src/main/res/xml/pref_unihertz8849.xml
+
+diff --git a/app/libs/vendor.mediatek.hardware.agolddaemon-V1-java.jar b/app/libs/vendor.mediatek.hardware.agolddaemon-V1-java.jar
+index 099ad51f4c4b55b2ee8653c6183eecfdec59360b..a7b237e85a3a293cae0b48bcf9b20f909205aec1 100644
+GIT binary patch
+literal 12618
+zcmbt)1z225(l+ky?(XjHHn>ZIOK`WKfkA^?u;A_<oZu2XxVr@pgY%R9cK6=9&))lg
+z-)@bZo|)=;&*{@$(^d7VDnddbfPuk*y$U(sulIilJQx%hKw49rSzcL&^?3vgO!ZY2
+z3k(kKm+l``v0lIVrz${PSzbn3Lz4v{a|IY1RZ?VTnL<`%W*8rvs8?s3<=ohHVNn1u
+z$pfa`%No?#AR-Sw(OKUf3ckB^xo`o0MS+FWo!`;qdbP><`uc_X?@ti+^;ZuI2XjXk
+z)<0K5`%TH-!raEh&BFFCwDJFqwzY|ixu=PX#b0!z{;O^#R*rV&<|Y>Qjt+k_@$ZLF
+z^nYtYUi_CmslVBylCrQgakq10F|#vqbuCO<Ri6>V3Y=(~oDPO448&4X>%&S4r;7>T
+zQ?D_vNX{kBoGQ0>p$p<N@xV>;yp*WUy!Z-xo=c>X5W`idk0&s*da`(x^|CX6Mk)%v
+z0WG8~iL@nufFJlqjty^VTh`FC#bAE@`^}^#62^r6yf!1!mcD-*>OGzq#xznkQLe4G
+zgkz3{Yv{v03+@~(i|W4nL@iSc^2GO#I?pD|d}9@xD57qf7%+HD*@RY;8s|*rY`S$u
+zOr$*T=*rsnZWDs%$v#q)F(>T=^(a=lIlw}n@^L$yigI2qBTXNF1_-G(?T=7Jvkf`V
+zV`SSOX3sXu8Ew9WR;QVlW|?o<Legg0TK3E;MSI36+;Ok)0a`JHiK}xSr1F-?C&S<#
+z1vVG>e#w)QLPw()7B8HReuRZt1bx-EZW)Ok<JD3Pwxe!{Ef-JN?(vg`U#^tZ8fcgv
+zW(q+tF=EMRvp&TYu0Gu$6hhex7WxUh#lT}>*=t&}*fRjFm{^|Aa1Mj;#>vj@JB^WQ
+z@(5L)UE`xo7?OHllCV}1PbhtyL9*H1(#^hQlVl(<U}q;_CB~ypqPA!!Vm%tkS7vyD
+zyQjAlKexMtm(HUlVwujItkCBk;Lx$W;gTv&np)mun|t1t$l5rTk3K>_>DDiZMFTuU
+zZccITiH(m=QY%ANnVv+#tBT6oaH3b64&;8Tk_N=`!!FUjju@I&ehZ_|I%N~-;q#K~
+zc`8`rcrCUqW=nyFG9@5q%cPo>6R<LGtuy+Sty1_pGdBQ7#vo9a)>sH4dWs*)Mcf*y
+zzpDZL3!HOdTa+!jaWGP5OSromJ25%U=DX$wN7+DnmqqAFif;FoDGbbGyqWhQX(Euh
+zvf&v{<p!#X=*Gahcdk91P3WWOrZ-4^GjPsf2vc*>8hr{OL%oL0{?#&pcc<MxP%XZ|
+zX$Prr-<rwyq0fLM>+hu^xohSctl9ES#clG(e!6zNUS&*LN1GqW@~OS>PM*%gZ@5;A
+z4!rTz1ODbP7UW;vfgr%Z;9q^ypSvlE|7eYAxVf8Bsk%6NdH>HctNi5cMEIR}u*;EI
+zua06c#w?M~LypWL?tPy;5=uO)-Qt46`+h4Fgo?s`Z6-yTghV{Lkc^P>U2DW$Cgwq;
+zEC}jcvEoCeSo*B#=c#clfgebd<K2@f%2t8Ou@Mh`<=;(we+W3ASc7apKYY)wp8VF&
+zI^6x8?>~}4Sa&0$&<)k~Y=vMiLfpZAmwe|gha9U7iYA(UbPhVXH|E20#2Rw>66Rto
+z8-t8OtKChn8X$)VOEGl>&y1$Iz2x;XjR2WQJ72$1fB+sEqKpR}UgsfwH&y#dQ7_>A
+zyMhW{0)7tW8keu-_k#`HaX25LDNVpP>&*%S)f)jGNoRcwSa20=W$q=l>_Nff*LV-x
+zQ^sBm%GxY$d2svi3pDo&Du$SJCz`!M)>L>UF@0rz%sozGQAb+y0%}al?hQ>peIMR;
+zKnnYzB<0Kke=29jB14pOWS?l|`!h=sQ&2i{4~gS^S;@LOogc<waoUow!_f8PBZ#)`
+zbTW*3lYieBG}KZg${VnAN`AM3o4F7j#b^4&zZMxHtD%Be;rfk2ew97jLr^US0o=Dv
+z2Rv$YpQJ8VA?N0Vq5<Oj!n<A`+NOM9`h-rxQ-A(Dz9NNK&6f8x32BCxUqH)F@bMfD
+z)LY*@`l<l~hY*4ua4oG3x4Kj{Q-q&3;+7h{KI3E{^z*`)5f*>#i5QOK$yEb(<G`{E
+zDBG+7)FTCGj|xA!=BE?LHPW4N2~1I)E###KERjy1SmP|1Uw^$>{;pe2ptJ939G3cC
+zrr$quv9RCti0;Et)a^ETJ$iD^w}{cHDo_#3b-2^z<gy63XI&{gH^FC3T=9Cd=5FcX
+zBWLY>GX7v)s&{L)shFz=oA2X0nxrVm0m#R~XQ`ebzNs*OWr0;1<{9ToegZ9i#L6m2
+z=2LP(80fO-H6SvrygXG2FNsm0+d@Rg^d)1$Tw(c-1=bqw`qI9i{RZ{hkz6drZ2|4V
+z82HFGZH+edBRU947TP3}IAz|AVm5VqQr#5;;bI@v%rv8Xzr!<^`ACYdooYR8BYE($
+ze!7CqoOD8VjhGb*8ulJTVs|WC?%8oSY0Ws5YZu1hA{_7GN?$v2JGnF-DhLpiI1Cyb
+zH{S3FnURcO=1CfE0GYw}`g~V)qADBl=6(rc8XFtqLz7$q($k`Bo>x#)m#Q>*{752*
+z{3ag}0bM-a@wUlj33v?El;wPbp}Wm7`fy5aDeXwr?Up`|k7T>5fk~<FCPoZ@5oz?1
+zI&sOnKGFBmdCho8{Zq46)Lnkhuvdu6&bMJT2td_1Ckd|w@<%qyu{a`|zYTz5)-0@b
+z?+*yUiB@^S)18E*Id5Yo0{%=e&jJ^!51Vqu;z0wuY;qyNcV80jCU>`EGi=xb9G=Zg
+z)3dfQ%JDembM<)gBGQ_!wNAwy@K74q&Jha;@MrI4)aJc+PlS58QsNcU1U|7s`2e!t
+z6!9J7D04#am+lxBxKM(_+3_rkk9GCk;Eu!CiKaMo89!GP>2OqLFJ<gny#d(u6FtS#
+zvm8hCRE`v^Qo!~{e6Q@^B96z)KfVs_)t@C)H)H>3SwCb1Gf(128~$-6nI0`o24`Yr
+z(Al+Yh`Gprk0x%P!oQ*=yU}5?xe6h`yYZ1b++`QaZWsCsZJf><XNdB*d&oho7hWW!
+zK?_JxPL#4qlq!ZH5}RAAgwBamvp(6OcI}T^75?-;t()5E%DjXkZKKNyWwb^abvc{&
+zct{)vn2C}r?#Kn3F51r?bmzat4yyNCDVv&U^~)z|C1-~ydRUb*G?{nAFl*21M^(g9
+zfB=T=)j2oZhCXErE*K=<)+Jl}{1unx#hutzpM5?N@8+PlEex}`9a%|}DkEO<XDSXE
+zD()%9vwGyodDSS-<{HlC>vI_wTTA3yZ>|lD`YAAa)V7E1il=}gc~(X|M&jHF1nucI
+zMcI30DtQ*{TL4rnLHmL(&Z$Ws4sfqrkp__;J$H_wCWNKV5->Dr4j8FBpqjO{@mEqP
+z6cZjeh5;h6<`uK0SHg2Usix&9_Oi_Bi*B6l_x#|i;X)FgXiKnd3*W>%IVO!((%pKg
+zeQJzO#4GUvWsxx6hqrZs2cx<~afdjtS3o)@bT4akGn&YQS)B`5U95fd#b`H$^d@e1
+zl>;s@pf2{$LAlg6hV-yBr5p|ZyssTH?fcvqS&vM9B7IYU#@q^CR|xK9UD-H{2|Y<o
+zf4)=Dg|nZ@P}eb}#>W;7CX1G%2T8BjTAQA~j9ShI7S@vBD6C^r*+Q_7h;3mSQjP3C
+z8wIvIN!L&3(~k%2=W8}4FENDxPZ`w9Hs`1L+N#7ol-}cTM_`TnC|?FSX3T8oTBTn9
+zGNRL}w0LUN3b3=}In=EJ<Tc1gZ)fHKP^M_YY!WFOhPmurgza4@?OibKU6NW?<T6&I
+z>|>^Bct2+WPJ5qV&S+({@v=t^OmBO#x4y~2wsCj~+A@EdU8Fxc(U4BTbwBlKsE_iv
+zy>_)!Zuz*<ocO@vLP`m8c3B6U`VRS#emN_~CF!=<5^snM8+rn3)m`ho4D`~qs!pg~
+zkFmqw9qYzDq8N*5b@iC-imt|EcyC@(v(ChOQ{-ai-(=%Lr0e2hm#5gHlIlN>wS|sw
+zL6^8~rW6y)$uH8gb4x|rtFge4ZF&A#JkcwKLMRO7Lg>Q_)4eW<srP3u@+>0ZtAuSx
+zMB2fy^K<pvu<1u0jc338z!&MufUw7P>KDbGfKQLraWB3*0m+ZF!!H7N>trt(I{{gb
+zj&U!5%NJwz=Y_A2Z>3{<UV_+<L2(@#;~|kyohbIzC7GhzsB)G|E4?aK`PaVEE=#ms
+zPD|A)w*j!^)Yj$x<C&o1@F&Wp>%r?6l^XHKB>r=&1qy%Vm#$Fat<(}sN6aT3Ym+Y@
+zc9m0n`>Ne{5DuT1VXT+#%Xil&PNMi<Y!xXd*ePGOzL38l4+kh-uE#$TCv?3Y6CY8j
+zUMPpxDeoSrUIKT{;vfAI0>mywnPVT1z52*ryqqU=2<}AIO^)u$$Ak7o3!q4+u1IID
+z0&@3X6eeCiX1|1FzX%Gypl$^yOa#b0P8{B;9NtYF+`TpejyUYzbYIoGzSzx+j_mT~
+zc7Mi=dP1mQD95h_d9q?Xl%+naoV)<eU)XMn@gMN*HmbfTp)cf_o3xqsp!5R;`eSIQ
+zVVRjcYgUF`Vz=b19t-=k)yGU<2BsIXEKl<HLyR`JDt3CRu*g*O05=kKxbc3-i}MK`
+zAt#0AZ&hwE>QWQ@gcm2?vOJi1tr)+IIX%Bg6dsRb5vy9vBOTMde#(Z%eKJ*)2!?U1
+ziACvzaT~koa3QB&kb>vYfarXrV^P=u8qmvrRF{V@o6ND3uCGJ3AMsGA!Cqwo)e4o&
+z7Vy63zR#;}^E<8k>^x-{P1|Cn5Pnf*60!!}uWQq^P55>x#?gfIBnK{49ST*tBp>c4
+zR&EdlmwL!3U2v+1bs_4~0VJ#R-;N(fX9PRby#+g!jur(wX(zz=CXl>LzjTX0oKZN@
+z2DQPh05(V<Ko~8t-5;PxD9+h}VBv+NHcTMSgatQ>Q=0mAGXOt_`1Q7uAgMZo`*h-O
+z-zmFyZqQL?9)T;nf9x}(LP@wKix`w6qPh^rh-Gz*@J(+!fx0uGY92|&&s$0=p0vyp
+z>uHpSrYb4U44cEOv5+uOpG?uHqaMzh5cd4=tP@M~l(})k#->VPo*km`1?Nry$u^0P
+zhf#x02POUi?p?BtSJE-xU~KoOi{NNm5~15(qpIb?3end9a?S?ajf_&J=O*xlw{fFE
+zyIE4#=&nPQS7cALam{e%*-ECNMUHmxL-|ncp8}gFN1Ah`zGMY@vbA_(oa2GV=Bs_l
+zkUx2CnDLITj&#@z?e&w_pGU8)H=o--34OHkW-%^J*xhHk6h&sd5F&bk{FOIYON+!!
+zMFa!mBmS!}K<GaX1O6TW==i!3Szy1celx4jfR}FuEYaA=lg<k1L-ZF-CP~yCnvnw}
+zF*NQ21s1akmhC*2KFKc!l0oQ;U4%xK(4pokKqkpHhbll<+DoI#?x0G=B9N$PT@y71
+zkdgT62dpc}(GJhKTCcixE`9+$clw@rcKM!xzLgih5rW!KAVQ=d3qLpvv7o{HS!6_N
+zt6YQ$#Fk;X3?7<ClL|6UK-~m~x>HO%ET~tC(=eJLmca`Zw<d_h>NIJKS5DJ@3XGRK
+zikW)brPquh=r&q1|1hRWkxK|^*(x$u5RQ|YwtR?mGnov&dUU2-l(nWTdnR9$Fs>S2
+z7R8-poItix*Uq_wZhNLbBW`z$<Jb1)^Yo10&#ahaB@j0QFO6+lu)28dDWA`KSEe6$
+z+SMeyP*>#!PmILLT*{i7Ge&Sdn#eP3Mr_{8IVQ-B>CVEt8ag^z7HfJ;P-^5Y*OIc-
+z;rPLY`#57?ex!VHrHfWDEb*v~9K~<*cclC>OOz?%ClJk_M%X7!u(wHR=Gku4yd|Tc
+zYFgk6=)5;oO=pH#RnYke)GsV?3QKlFQYpB-;$~8%SKqo^9@`b%9?+(>Df+(l-L?fP
+zm1DyX$oZ~txyEi}RVs=eJJsfv4hJ5=5W5fFrQGZd2Fsiie^ri87f`FULyxVnmBwIT
+zOgtZ0*plGNB&ibTSo9zwcUgCoZpV(e&0t6@l?b$yf*uvQMv?xhStc6`iY@TVb$AH&
+zF}m@4Cv3%d%8+WSn`=s_Szf@6U8zN2+5&9E;D!x<Yr{tj6izc0t1c5kb*1#3Dl_3;
+z(ruh=Q*SnKleMZCm#r;sHtKa(Mb1f#)Fy1I1mPQ5jztS9O&hyMizd^VxY^vMx#Sci
+z+V?M(#a5}n&%bLSIflZmnb92)eOC_{9WDIHU`ohk*M|)8?OVO&j1s<&{_wmneW!fy
+zU=KC+Aig>TkSKq+?wTCBbaApGx{sTxn>nk_gGx&aEvZ^<Ft7gZJ7Kz6cAW@vhSnBP
+zHer%Em95G805)D@KAS$jR$!zqX=4bcfIDqrgnEFN@ZveSXfc(eiW|71pkED^0%HJ<
+zU?i5BTM#K)Vj}2)hD$03w^XmocLpGuc1qND<VWN#L&ZxW0Z@Nzm{EoU)qiAyeh2{?
+zU@=MQW*k;DBt|~SBR6kqTrVTf#dT18GL74}upiPxjS%EoDQ(sG@+4XrAk)hNjkxH4
+z>}lH~E6r@`Ytx@h?aQ=kYx?Cj6X<*4eOmD8wC=j0a*)_vw@;t8VRnFtX)ik`uROoB
+zvYvhk+hC^2M#5e}NfnEGrYXNT%R!jidgq)Aw<tJZ=~JGDI>{C1({w~(zAAt42z!aM
+zdp_Hj=q0?dv`e*cA@O9=cxDhb%Ud=p2nW+hMr)_csap6-G$HjOWic=O%0BXxL%a(y
+ziQ3*V0?~();gZQvq4R;<jtW%?`%K8rS<S6H=alhmF9g3HKE<YW^^2B{%rqc^7DbCw
+zW<6%?>_|QNY<%e{bn(Jio@MZNt(9~oLi-Pp!ocr^pc0>`r>^l*nLW-Ky0tF-^`j${
+zEod0BW39-+P6ywj;9GFthueG0&5vvJCuIIZV;A&CIl_Z@&}b_*D0S!UC>+CQ-}@Cf
+zzcu1F)sHmjdFeA{@l;qVG~4%D8n^cfPIOp9J8L@i^LzHM=&5#m7^nEExQ}}--5DT{
+z&C;oKFGBi+J^l9Q)LTlwuGnXRL)iD%ymA3EvH?-oA4Kk#3%a)RNhzLcV*Nv|^F{94
+z3P`V}ViVVX<af#5KZxAJPy4>VW;>+yyVfZ9d^6=MFS?y?74JVME4n`ru}=M7L}i>}
+z=NvgrvyGI$5kKUe?dN`Ie5q_TBlL&cXeR`(wEZm@<+gZI%nY=xRc6jS3UO@k=lNL@
+z3(!*eURPipnEr80PRl8Fl4xLXYpPl&h>T%=YHX~didMm$|MKpn@JOVSy3_}e!OK#|
+z1nfa;Tb%5LstDFOu<6YXZ>m*o=F7;T*pD?e)+?iN9uaSURbglT05K8-c-ve>#Y+Yk
+zQW<Ay^SOMuZ=bVMdrl&SGiwdq9kj|H-&UMnzN5}qYSlgun1cu{A18hjC%y_Hv%iIe
+zlbuUosMn9Fs{A<cGbHPS8S)_5ATbes%xBlf2vZq(ODDsx=)05rL@`E0u})6JE_VJf
+ziYUg53GX`_xS(u{_fugwbxWg9Q!-==cdVQ$2e}OohM+)t8zPd8g_(x>sstm(0Lg`)
+zZCqpACn=$3*zP`&48qcxDdL`zlNn;i$DUEDZrgmtJ}Y{B%9dw*YSWlc(Iy1eLm;eO
+zMrl5=xu)8RK^g287JA~D(%uWVldX^}#di3S`J+{*p;m7uMUY!d`4{(y{Z@5}DTL1l
+z9xD45B6G#U+Su-E+;i1=OObbo3a+5-`ra?Sq*RsHro`*8pA442EDNdv$^Cg&gDqOH
+zb+$bkoYoDzCExWL9dxhiP9RRmSnjfAOo{O1e6SM}wcO?(8MtB~93ix$bF7VjO!>HD
+z&lA3FhY(;!$=9<LK<Z0H+KVxes2*Hw&XJv{AjDc<tFlK<$<0Ui^JFLLB7tiwj;q$9
+zd85Yg1LgF1k&kf9u*{<-&n7qfIpX2qvFUbd9i-zBz)QoSw|Ympof@<;@51U&3)%#^
+zh_0o;Uc?B6Y+v#{GpTH|){&l#h(BtfY@WH`y~LT_7PkX2F9p^Tc`sNkUmh+|o|yys
+z=)G}^ccBokh0*!x!TFhc#ImuV5U8=}Qk=*r`h#rLG1BN0A?m3yTI5C`+&Q>aS!W=k
+z%zZXoKA~HuFf@Z}njFa|K|4EX*OVNH>T>40nb>%HdsA^xVr+6^d{sQs?jI5CWAI;G
+z&DS}n1a)PqX?IYBg-P<G>;rGPNe5JNIz?mY?z{e0Gl?CWOn6Oyj-db5-iP-;+57yx
+zyr5~Mu`GinjEGW4EMkZ$C)s5{oBR+2QQE^2f@N+xi`J`)lx6c-dwPj(2%}!VcoTGu
+z>n1Q0CUOmXE$i+>O)xl=JwAEcv*dfT<~!cu>G^X15Gx8UG+;uafn>`neIQ*ojhj7@
+z%vYW1eE2k0SaSXb%Zmi}iLOGoEn-UPBZW&#p@}69!6i~5?jtoX1j!AOfxPGmyS2I@
+z)CxAzXseAjYCVYoG?ueL?+Mc$o9L`@``oW*v^ARyHyc*QL(^hyj7p3E(ylWCa-r=~
+zOeXGEErJmwMWJi+9bXwN!W3)<^0rdlA8uV{2D0`rmh5An)bJQd$}~uj`nVdS*>_Mp
+zetZx*Wj~1JX?N&YGqRl(>ZIrCxR<o*H87~=&)_cJ<O-=@tK^niwa{hD7qM}G|Bik^
+zri!F;-AkBicS+{d;@fGVrBeF%q*K+RDq=HxPTo5r2OxIQF+C6)ms;I&PGlUfx#C%Y
+zcV8?z-=~Q2R>_po-YE<8DK@w+S6^4~_^jyOBRi7Sj4fUeNU<%aPUv2KPuZJAT2KuI
+zAX7^z;7Beo<h)n$wTbtfc`6Tj<Eb|{NSh5DYqR<)>?p0qiZ;<l-P@4OwyL~|dBM7O
+zBMjVz=U=PiW)#j<TEk7q2x66RS0bD(<Pq1b6xpO<!=fu9F4aCsRHAROdOM)<6bM10
+zgvQ6-ukc9PpqN+}Hz)B3Y$kg9Ejsdoc(_{m8wEV!T8swyHddiOjU>sc;Kl{Mr2jJV
+z<D`yYDJuHT*bwD&sH7;?5Ak*M%Md|%BWXbbIUPgnyK!qy9n8X6U{m;a*Z7dhLmqq{
+z2ceY6N|+d+AMnQut^t3_RJkHDGjQM=Czo_;v24H`f+YF3z`@$^Qd;?Ut<1eo2K3*M
+zxS<hq9E=G-HQ|B{Z}MoZ5Jt_{`yVI$Q|)}XY&z2Nhqr~7ygyeE`H7P4P`=L;7wIX+
+z->GN+jBsid2YV~@;h@Aaj`iFE=I$NR9YHyMUw1E39S^W#TMgz8rV*)*9cUL*J3lo<
+zw*F>cg2Z5<=)0N3DW&&b&=(FyErs$fvwL1Ff5036lgSq(KlY!9{KE3G7sMWi8MMBr
+z0HJ<xJ;qY4kYq+Q^*#{Y<QhqK?k(!Cr5pW0bx<1;49xqrqWS053)%l<=}MZ|*_oP{
+z+5WLon571AoDoCw!z^~*g1Jw|S%SdE2n&()lVO&lhW@UuRe-bGSzBCcV1@g`0YNlU
+z(pO@u8+AjLe1Il+#A&O>v2(3+@zc}u_AxIQYb|DO5Sdhc6m$dJXzG!Ef9Q1L?dolU
+zhKlu%eF0E4oOl4+yL^CHc({|(HvvwbY?l<q37w13x<y$Fer-$*^G{o)Q_e1`FkxD3
+zn$qmrhu`ZZMRe-Fh8<wMd2B|?<>$i3Oo?&*Mq7WF_QRK(g=&W9J}Ik#tO6AKGUm2t
+zUq$Qt0iE3EihdVWgm)=am(q?tOE1x?*7>5e;o>nvOgE!OrNPR#N}Z(ET}vA$VQA!Z
+zE+(ms?E3ygSH?(rl5f^=G_#2$o+klK*X7rU@v*U@M;_L}g~$1Yw!*sbtePv?f#L8~
+zDch!A3I4$twDI|<;)9_x44mC^+`bW1#I?kOT3v?viLOA0e)1JuJFQ`h9_k($>D8ne
+zI(&D1RK{Syh0gAEjmZ33x-D<;L?a<86fXml_p<Ao8iKXiaErrSw<>t`tmY45WxEee
+z7bSI390X|cjg-%rZvGIzW=B4xmQpD=7}(Kkee2I>hr)j~JN~uCRhYc&h^0j|*k$Fp
+ztk<NW-^5&K*r1zq>adKBg@w>x$LyBN+t!HirdV*$!`QQEOvy%`Yt1w`z2pL;L?rwI
+zCIpsEy`Ac^BI4|su~W6n%ELE^N631K(`xULWgm3+<iCIN+0*}txLdp(LlVve8J!rr
+z1gk{YB9nU>x;I-6_2cIR@3%RZfffe-sbVeM>`f?Y6*FivYS2bG`xOm<K>%){4SuIk
+zRyLQR>wuHRQkoM&k<Cz^S#ka9Q9kYM5MJolmUz()%6*mCGdz#1MOTR9D11s$`fu!q
+zJ}G91;dWTZ&=Nn|W`T_YJY+1YTH42)?ealhFD@1Q>y0N7%7up2`QU`m4O?)at3olq
+zE|ZKZvrjgIidLuwP4uf`?ujupyS#HV8KcqWVX|Q|rVGK91WkutV5kUox+eT~E#7*@
+zBAL$XHF)Ndws`@`?Hb+-RomnZaI@c9QdsMoSXXsEwiCH4k9Iq_??kX$fNEl7lZ>>C
+zbuetKu@CM8ysIQI=#lLOmZo~fD#ydbW<8OYIW_w=Di^uC=X6JCl;3%28ebu((I0oz
+zd-Lzsr>LFaEQpXj$q(9joS+{9a33v4ZL^yyw=~6ZsO!x<`r-z*%U}&ONp6n3B;3s!
+z8IfIwlM_y6YTwFp>FiDHB638BhC);GmE<FaK?Ip_Y>T&9njH+7AmbAYA9R$rDGpn3
+z?|!n$-&oa1RzLHkQD%7YOnMO^)*~{jrhADR_<0hjRX97zT5~3ftCUmgUI_$5!%K0*
+z3<IkUo9+1djEGWCOW5CRD9oPY9JgGYRvB^?8%x|PRxVI>wA%viV#*#(_0rBWC(vM`
+zOS`LKPW76R_yi6GI17=@6tzr_j<kK=2=q2G>L|+cq_`F>^2svo=Gidcqcjpq5+r4>
+z?|UK1Pb@XLaYFZAQGp^${BcU)98kEfu)@fkh)l+XK<%><NAD0U-w<Rn@-wiBRrYL*
+zAYPza%dG{=0Uab12g)7uXg;+@v=U;$Azgflrx8O(S27_U&w=4N+Ef*YE*`CFa>g0)
+zzNDQsddpFXgySb7>r_$E+E_twhyD@tZv66-Bx1gLdO*2v+STO5f>1a6f=r?}S99TB
+zt)xAcjV<a+uoU!-3<1U4oO|8^l|IkauV&55`?X=)!#pvhs%>4S7x|@IH^{BArmV4$
+zd>lPQ2*C#wgy#hEZ;J;AAAJ%F9NBZ4ry@OT2+yWZg<@BIXZ=2>>^mo&4c>`_qp~R+
+z<Aj_UHv^d;aS?T6!+|Bh(`kedpp~0Y`R#D}o)=2kNP9q>PN7e@o&Eua&+tn1f(Eri
+zDAAcxV{%$scs=d#AUKY4ZsABpe1B}wkp1o<!RkE6%?I&eRA|=-PtjgT5vpTZyTsVi
+zpYQ}1^sH+WUW)$88HhU_avl8oM#fbv37#>9j~vFUA(If$n}JU7XQUNSD>0a}tl-aD
+zFk}7Y_`2VOveOL+FNYY0@=rz|#O4h5aemt3G(z2Be`uBJt}gwF4EdB2xSk8SKC{Q+
+zUR9H$W8?lQP)B#N9O-t6!yNQP-phx70up)yx3}#T@0#f-c=xO>_4M_$Z#4V~@t3D8
+zb~=}?g8~Dy|4SBt)PL<M|GppATGt@d!g_Xq)5E~&jSWu7VaBod=V?lL28$Gvu;51K
+zk~fReZZ~JGsXN&^1*YJWW?n2_EXoeTlJ0=}$;oCpUrSp(W(f4VrebJhbk2sYw1L)K
+zyIjXXS-zK`?YI7rPQ<nd5J(?Zriqs)U7IpyaF7&nm7&Dl7~x7)Cwti@EuHPU(bCzO
+zdNV8z6sT;`r6$Y8w5Di(Sb;(cmz5o44`4uj9u850_kO40MC%OzqkYrC*TQMLA=aaG
+zcE+ASwWEq=`+z`bLvPlPbQ5nv?AU6;qRk&+!_u14qA++Aq5TS-6_uK)qvi&WNoN<C
+z!<F9*`(2T2UG;&S1zT7^{JfPbFF(b4p-sE<R^uV6$RGI4%0-`{73O?;&g&v|*hbi{
+z^(6Toq}#^7@wB+*^>*xgsiIl6+<ZNu^GeP=e;LZsbv}W8K#$&R&;%hBg1ATrAvBJR
+z_yhzZH<)O!+H<!6nZB(U+ASKmG?HC4Ja+eX+vY8pwA>NNn(+x@9U$Uf%t2Wf(R>O<
+z#p3mK*2O5)Bhz_KJH>aOG%j#h;=nS#+IpA54;H$1fpNoMG({?=nIBw`55<tDO~yoB
+zMMjpl$ejOxQ(Rd!<x7_HD9fo&(`KhUlOpQ*nJ7n@rgafBmNVEi^3^^q`#sYY15O;R
+z!E%|vii`JZVsb9_=S|zz-jo!>LcX%yJ9P_@x8G9~ZD|*fl*|rBms5_NN6Ve-$y*P8
+zZ~$k1+z?0L`(}qK8J0by;f*W{z~e9zq|kAD%!O*~9@G4|c4-Do8f4iP+<tB31L#dH
+zS2?clv~|itH<vgFh!Ae2x6%4pQN^ENMFuYyoCdg4iR*{%Ftqfd*|r%J1qw}ZkZnh<
+zlD(Fj69T7{O+KfR&}An$bx<!;`)Piw3rXbta*U9AE979j`pk$JBZ&j+Esfh42Z3|=
+z05go+-PZ8tok8r3zO6ym{(AnY;`T!Wr#xKrUeK(hTVXm}vAXDHAq`AG()U1$k00Ei
+z`DD$4tEfx0iqHlCN!eltQ0O`QpY9P?PgK`l@F~HuW&$YEpCM}<CljBEYkS|ad!(+k
+zdmPA8<eI@vc?IRLPR~;ZXG;;KIs@N)=g0~{hZFu<5{!MRC9@kbi1&@-K<uan+hS<_
+zQ*Jy7Qcogrz9^vr_HDXE`cVvQmo%3M-!t*oPgAEfZ(?7>tfH>3Y*Y3a>o|v%<`lH#
+z=e@L-sDoh_X{Pl|_upgUz8D$ZOuWZZCHz1d^oVSco|cYKC?g3lOr2ZLXT_c{5Bq@1
+z?ujO3z5Dhn+DBKcJ)zysK=kQLhC^P(^l#|>&~<benA8d#(G1$ogru7&9?qz~w|Jk;
+zkl$`#zL%$X9}4(fPv=8oA|>u_cz8@mfRrzjp?-}@H__I4to8n2f*m699;PJIv;`MQ
+z0~CX1w?q2NOQFwBPjS6^sgb|j?f*x7z<=!a|L&kPmX(*q(1aBsl$8RL3=lh-ivZSy
+zt~O+922?w$CJ_({s%!H%G<ccZb-YRb+M%<rp*rNfn$}=SxcWv!r`Jv9Viv#a#hIvR
+z0QhYPh(DTbb|Uop>(BxG#J)l%!JyD(=cOE8J0VQ=pfqa|up=u_27!qL3dK{!-JHG5
+zqyh|?AGifCx^LNSF>hBolxhUSj9~@t3ElgCxNgLE-tqmA<X{U>0vt1q$eO*nAx%er
+zjGTGTULWszKza1tQkX0(0C<>D%7yhZ<+YIsr(=_5nYKM0C9%%gyU<`?Dm5!FZTln3
+za#Uo&%9y7&1bal+xpYbBAPT85j@{g|*`SS|i7jc4w_Uk%POnl&_*baD6j{GnS*4Zr
+ztxUu7=&Rnb=5gL0$Bx7zmb0j8QmdPW%@@G;6T_A*rMo2cUQA#=c?5vLFro(<_^C=2
+za?u{WpFV>=S>D}wp?P%M47fPWoJgicy4s!Exuozp0a$_UGaFhe{5JB*e*%39-4nv}
+zT6-bZ@M2M=`>XwS3DpJu07$x`Gkk|W`2uKiJPygDUv_5gH8^?Og*RY=_2&JIF^Ao{
+zu)3t1mq2$gb76SJ-{M;<d4#3Rpa3oauMD6U3-6Tt1N4}2%D8KT1Z5iSd(uS6$3V6x
+zB)4%(n^P~jY*~1UhqSa}FOQGjF}S@*E?)2-lok7!$n`XhP1CVIn(o4Kqz(nBc;Hqa
+z2+H8J6ew2D>`*5S@4>NdGc)LtH>6PzmoEyj3(UpQu5--gzCiz)vpV!Tjk2%thvMtJ
+zRaFFsKmhyql-ysO;XlehX~F-)AO?rP0{e{s`+J`6FAni<!uZ<!XV>2`ivJ4y7a#aH
+z$$f49lO6o$XZ(vF{F@BCHvit~cWmK5@BND}{F_|AHvhHv@7TkCZsr$%_%~sE4fg)j
+z%pcjre;m%=vmk%@kKe@Me{1s3*~Py`{`dFp_qEnv#LC}f`gIQcug?DuVE-C|{wtpD
+z@A8|!D!9MN;_E&9&+z`oPyQ>?@6$2A@}<AY_t*RVe@6QEAit05e`R)llepL7_5T^<
+zAD;h@d7gj0vfpoze<cillPc2x2K4`T?|%Q6C-ocXYioh(zs3Fc!~1)O^~a^)Pyb&a
+X{sRme=GRrAygneH!N53}etr6XDj6e|
+
+literal 14002
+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
+
+diff --git a/app/src/main/java/me/phh/treble/app/EntryService.kt b/app/src/main/java/me/phh/treble/app/EntryService.kt
+index f6c501b..d15d054 100644
+--- a/app/src/main/java/me/phh/treble/app/EntryService.kt
++++ b/app/src/main/java/me/phh/treble/app/EntryService.kt
+@@ -53,6 +53,7 @@ class EntryService: Service() {
+             tryC { Qualcomm.startup(this) }
+             tryC { Vsmart.startup(this) }
+             tryC { Nubia.startup(this) }
++            tryC { Unihertz8849.startup(this) }
+             tryC { Ims.startup(this) }
+             tryC { Custom.startup(this) }
+             tryC { Hct.startup(this) }
+diff --git a/app/src/main/java/me/phh/treble/app/SettingsActivity.kt b/app/src/main/java/me/phh/treble/app/SettingsActivity.kt
+index 547c579..4cfe03f 100644
+--- a/app/src/main/java/me/phh/treble/app/SettingsActivity.kt
++++ b/app/src/main/java/me/phh/treble/app/SettingsActivity.kt
+@@ -77,6 +77,8 @@ class SettingsActivity : PreferenceActivity() {
+             target.removeIf { it.fragment == ImsSettingsFragment::class.java.name }
+         if (!CustomSettings.enabled())
+             target.removeIf { it.fragment == CustomSettingsFragment::class.java.name }
++        if (!Unihertz8849Settings.enabled())
++            target.removeIf { it.fragment == Unihertz8849SettingsFragment::class.java.name }
+         val p = SystemProperties.get("ro.system.ota.json_url", "")
+         if (p.trim() == "")
+             target.removeIf { it.id.compareTo(R.id.updater) == 0 }
+@@ -105,6 +107,7 @@ class SettingsActivity : PreferenceActivity() {
+                 || ImsSettingsFragment::class.java.name == fragmentName
+                 || CustomSettingsFragment::class.java.name == fragmentName
+                 || AudioEffectsFragment::class.java.name == fragmentName
++                || Unihertz8849SettingsFragment::class.java.name == fragmentName
+     }
+ 
+     companion object {
+diff --git a/app/src/main/java/me/phh/treble/app/Unihertz8849.kt b/app/src/main/java/me/phh/treble/app/Unihertz8849.kt
+new file mode 100644
+index 0000000..5bdce84
+--- /dev/null
++++ b/app/src/main/java/me/phh/treble/app/Unihertz8849.kt
+@@ -0,0 +1,674 @@
++package me.phh.treble.app
++
++import android.content.ContentResolver
++import android.content.Context
++import android.content.SharedPreferences
++import android.graphics.Point
++import android.hardware.Sensor
++import android.hardware.SensorEvent
++import android.hardware.SensorEventListener
++import android.hardware.SensorManager
++import android.os.Binder
++import android.os.Handler
++import android.os.Looper
++import android.os.PowerManager
++import android.os.ServiceManager
++import android.os.SystemClock
++import android.os.SystemProperties
++import android.preference.PreferenceManager
++import android.provider.Settings
++import android.util.Log
++import android.view.Display
++import android.view.IWindowManager
++import vendor.mediatek.hardware.agolddaemon.IAgoldDaemon
++import vendor.mediatek.hardware.agolddaemon.IAgoldDaemonCallback
++import java.io.File
++import kotlin.concurrent.thread
++import kotlin.math.abs
++
++/**
++ * Unihertz 8849 (Tank) hardware controls.
++ *
++ * Controls the built-in projector, warning/camping lights, and provides
++ * auto-keystone correction via accelerometer.
++ *
++ * The projector enable/disable sequence matches the stock Unihertz ROM's
++ * ProjectorController.powerOnOffForPrejectorOn/Off() for the
++ * PROJECT_NEW_FIRMWARE=true, ElephantProduct configuration.
++ *
++ * Auto-keystone is a faithful replica of stock calculateOrientation():
++ * accumulate 10 accelerometer samples over ~2s, compute pitch correction,
++ * write to projector_pitch_setting sysfs, repeat every 3s.
++ *
++ * Factory calibration data is read from system properties set at boot
++ * by 8849-proinfo.sh (which reads proinfo at offsets 0x1000cc and 0x10014c).
++ */
++object Unihertz8849 : EntryStartup {
++    private const val TAG = "PHH"
++    private const val SYSFS_BASE = "/sys/bus/spi/drivers/fpga_spi"
++    private const val DEFAULT_CALIBRATION = "550,720,711,696,685,672,663,649,638,626,614,599,587,561,548,538,538"
++
++    // Warning light ioctl 310 mode values
++    private const val WARNING_OFF   = 0
++    private const val WARNING_RED   = 1
++    private const val WARNING_BLUE  = 16
++    private const val WARNING_GREEN = 256
++
++    // Camping light ioctl 301 mode values
++    private const val CAMPING_OFF    = 0
++    private const val CAMPING_FULL   = 1   // time-limited: auto-steps down after duration
++    private const val CAMPING_MEDIUM = 2
++    private const val CAMPING_LOW    = 3
++    private const val CAMPING_FLASH  = 4
++    private const val CAMPING_SOS    = 5
++
++    // Camping full-blast time limit (stock: BRIGHT_TYPE_MINUTES_5/10/15/30)
++    // After this time, step down to medium to prevent overheating.
++    private const val CAMPING_FULL_TIMEOUT_DEFAULT_MS = 10 * 60 * 1000L  // 10 minutes
++
++    // Keystone constants from stock calculateOrientation()
++    private const val KEYSTONE_SAMPLE_COUNT = 10
++    private const val KEYSTONE_CYCLE_MS = 3000L  // BackupAgentTimeoutParameters.DEFAULT_QUOTA_EXCEEDED_TIMEOUT_MILLIS
++    private const val KEYSTONE_CHANGE_THRESHOLD = 3.0f
++    private const val PITCH_MIN = -40
++    private const val PITCH_MAX = 25
++
++    private var powerManager: PowerManager? = null
++    private var contentResolver: ContentResolver? = null
++    private var sensorManager: SensorManager? = null
++    private var accelerometer: Sensor? = null
++    private var keystoneListener: SensorEventListener? = null
++    private var fanControlThread: Thread? = null
++    @Volatile private var projectorActive = false
++
++    // SOS flashing state (app-driven: alternates red/blue)
++    private val sosHandler = Handler(Looper.getMainLooper())
++    private var sosRunnable: Runnable? = null
++    private var sosPhase = false
++
++    // Camping light full-blast timer
++    private val campingHandler = Handler(Looper.getMainLooper())
++    private var campingTimeoutRunnable: Runnable? = null
++
++    // Fan control state (mirrors stock ElephantProduct fields)
++    private var mFanDuty = 20
++    private var mPreTemperature = 0
++
++    // Keystone accumulator state (mirrors stock ProjectorController fields)
++    private var mX = 0f
++    private var mY = 0f
++    private var mZ = 0f
++
++    private var mNewGrivatyVal = 0f
++    private var mOldGrivatyVal = 0f
++    private var mCount = KEYSTONE_SAMPLE_COUNT
++    private var mCountStartTime = 0L
++    private var mKeystoneChange = 1000  // sentinel: no value written yet
++
++    // ─── Utility ────────────────────────────────────────────────────────
++
++    fun writeToFileNofail(path: String, content: String) {
++        // Direct file write. Requires SELinux policy allowing system_app
++        // to write to the target sysfs type (sysfs_fpga_spi).
++        // See sepolicy patch: 0004-Allow-system_app-to-write-FPGA-sysfs
++        try {
++            File(path).writeText(content + "\n")
++        } catch (t: Throwable) {
++            Log.d(TAG, "Failed writing to $path", t)
++        }
++    }
++
++    private fun readFileNofail(path: String, default: String = ""): String {
++        try {
++            return File(path).readText().trim()
++        } catch (_: Throwable) {}
++        return default
++    }
++
++    private fun getService(): IAgoldDaemon? {
++        try {
++            val binder = Binder.allowBlocking(
++                ServiceManager.waitForDeclaredService(IAgoldDaemon.DESCRIPTOR + "/default"))
++            return IAgoldDaemon.Stub.asInterface(binder)
++        } catch (t: Throwable) {
++            Log.e(TAG, "Unihertz8849: failed to get agold daemon service", t)
++            return null
++        }
++    }
++
++    private fun sendIoctl(a: Int, b: Int, c: Int, d: Int): Int {
++        try {
++            return getService()?.SendMessageToIoctl(a, b, c, d) ?: -1
++        } catch (t: Throwable) {
++            Log.d(TAG, "SendMessageToIoctl($a, $b, $c, $d) failed", t)
++            return -1
++        }
++    }
++
++    // No-op callback for cmd() — the daemon dereferences the callback
++    // binder without a null check, so we must pass a real object.
++    private val noopCallback = object : IAgoldDaemonCallback.Stub() {
++        override fun onResult(result: String?) {}
++        override fun getInterfaceVersion(): Int = IAgoldDaemonCallback.VERSION
++        override fun getInterfaceHash(): String = IAgoldDaemonCallback.HASH
++    }
++
++    private fun sendCalibration() {
++        // Read factory calibration from system property (set at boot by
++        // 8849-proinfo.sh from the proinfo partition).
++        val calibration = readProinfoFocusCalibration() ?: DEFAULT_CALIBRATION
++        try {
++            val svc = getService() ?: return
++            svc.cmd(calibration, noopCallback)
++            Log.d(TAG, "Unihertz8849 focus calibration sent via AIDL: $calibration")
++        } catch (t: Throwable) {
++            Log.e(TAG, "Unihertz8849: failed to send focus calibration", t)
++        }
++    }
++
++    // ─── Warning light (ioctl 310) ──────────────────────────────────────
++
++    /**
++     * SOS mode: police-style alternating red/blue flash at ~3Hz.
++     * Implemented in-app since the FPGA has no native SOS mode.
++     * Stock app (com.agui.warninglights) implements this the same way.
++     */
++    private fun startSos() {
++        stopSos()
++        sosPhase = false
++        val runnable = object : Runnable {
++            override fun run() {
++                sosPhase = !sosPhase
++                sendIoctl(310, 0, if (sosPhase) WARNING_RED else WARNING_BLUE, 0)
++                sosHandler.postDelayed(this, 167L)  // ~6Hz flash
++            }
++        }
++        sosRunnable = runnable
++        sosHandler.post(runnable)
++        Log.d(TAG, "Unihertz8849: SOS warning light started")
++    }
++
++    private fun stopSos() {
++        sosRunnable?.let { sosHandler.removeCallbacks(it) }
++        sosRunnable = null
++    }
++
++    private fun setWarningLight(mode: Int) {
++        stopSos()
++        when (mode) {
++            -1 -> startSos()  // SOS sentinel value
++            else -> sendIoctl(310, 0, mode, 0)
++        }
++    }
++
++    // ─── Camping light (ioctl 301) ──────────────────────────────────────
++
++    /**
++     * Full-brightness time limit.
++     * Stock (AguiCampingLamp): BRIGHT_TYPE_MINUTES_5/10/15/30.
++     * After the duration, automatically step down to medium to prevent
++     * overheating. Default is 10 minutes.
++     */
++    private fun setCampingLight(mode: Int, sp: SharedPreferences) {
++        // Cancel any existing full-blast timer
++        campingTimeoutRunnable?.let { campingHandler.removeCallbacks(it) }
++        campingTimeoutRunnable = null
++
++        sendIoctl(301, 0, mode, 0)
++
++        if (mode == CAMPING_FULL) {
++            val timeoutMs = 10 * 60 * 1000L
++            Log.d(TAG, "Unihertz8849: camping full blast, stepping down in 10min")
++            val runnable = Runnable {
++                Log.d(TAG, "Unihertz8849: camping full blast timeout, stepping down to medium")
++                sendIoctl(301, 0, CAMPING_MEDIUM, 0)
++                // Update the preference to reflect the new state
++            }
++            campingTimeoutRunnable = runnable
++            campingHandler.postDelayed(runnable, timeoutMs)
++        }
++    }
++
++    // ─── proinfo calibration (read from system properties) ────────────
++
++    private fun readProinfoFocusCalibration(): String? {
++        val raw = SystemProperties.get("sys.phh.8849.focus_cal", "")
++        if (raw.startsWith("550,")) {
++            Log.d(TAG, "Unihertz8849 proinfo focus calibration: $raw")
++            return raw
++        }
++        return null
++    }
++
++    private fun readProinfoOtherCalibration(): String? {
++        val raw = SystemProperties.get("sys.phh.8849.other_cal", "")
++        val parts = raw.split(",")
++        if (parts.size >= 3 && parts.all { it.matches(Regex("\\d+")) }) {
++            Log.d(TAG, "Unihertz8849 proinfo other calibration: $raw")
++            return raw
++        }
++        return null
++    }
++
++    private fun cleanupStalePreferences(sp: SharedPreferences) {
++        // Remove stale preference keys from previous naming schemes
++        val editor = sp.edit()
++        sp.all.keys.filter { key ->
++            (key.contains("8849") || key.contains("projector")) &&
++            !key.startsWith("unihertz8849_")
++        }.forEach { key ->
++            Log.d(TAG, "Removing stale preference: $key")
++            editor.remove(key)
++        }
++        // Remove focus calibration -- always read from proinfo now
++        editor.remove("unihertz8849_focus_calibration")
++        editor.apply()
++    }
++
++    // ─── Display management ─────────────────────────────────────────────
++
++    private fun waitForSysStatus(target: Int, timeoutMs: Long = 8000): Boolean {
++        val pm = powerManager ?: return false
++        val start = SystemClock.elapsedRealtime()
++        while (SystemClock.elapsedRealtime() - start < timeoutMs) {
++            val status = readFileNofail("$SYSFS_BASE/projector_sys_status", "-1")
++            if (status == target.toString()) return true
++            if (target == 0) pm.goToSleep(SystemClock.uptimeMillis())
++            else pm.wakeUp(SystemClock.uptimeMillis())
++            Thread.sleep(200)
++        }
++        Log.w(TAG, "Timed out waiting for projector_sys_status == $target")
++        return false
++    }
++
++    private fun getWindowManager(): IWindowManager? {
++        return try {
++            IWindowManager.Stub.asInterface(ServiceManager.getService("window"))
++        } catch (t: Throwable) {
++            Log.e(TAG, "Unihertz8849: failed to get IWindowManager", t)
++            null
++        }
++    }
++
++    private fun shrinkDisplayForProjector() {
++        try {
++            val wm = getWindowManager() ?: return
++            val size = Point()
++            wm.getInitialDisplaySize(Display.DEFAULT_DISPLAY, size)
++            val width = size.x
++            val height16x9 = width * 16 / 9
++            Log.d(TAG, "Unihertz8849: shrinking display to ${width}x${height16x9}")
++            wm.setForcedDisplaySize(Display.DEFAULT_DISPLAY, width, height16x9)
++        } catch (t: Throwable) {
++            Log.e(TAG, "Unihertz8849: failed to shrink display", t)
++        }
++    }
++
++    private fun restoreDisplay() {
++        try {
++            val wm = getWindowManager() ?: return
++            wm.clearForcedDisplaySize(Display.DEFAULT_DISPLAY)
++        } catch (t: Throwable) {
++            Log.e(TAG, "Unihertz8849: failed to restore display", t)
++        }
++    }
++
++    private fun disableAoD(): Boolean {
++        val cr = contentResolver ?: return false
++        val wasEnabled = try {
++            Settings.Secure.getInt(cr, Settings.Secure.DOZE_ALWAYS_ON, 0) != 0
++        } catch (_: Throwable) { false }
++        if (wasEnabled) {
++            try {
++                Settings.Secure.putInt(cr, Settings.Secure.DOZE_ALWAYS_ON, 0)
++                Thread.sleep(200)
++            } catch (t: Throwable) {
++                Log.w(TAG, "Failed to disable AoD", t)
++            }
++        }
++        return wasEnabled
++    }
++
++    private fun restoreAoD(wasEnabled: Boolean) {
++        if (!wasEnabled) return
++        val cr = contentResolver ?: return
++        try {
++            Settings.Secure.putInt(cr, Settings.Secure.DOZE_ALWAYS_ON, 1)
++        } catch (t: Throwable) {
++            Log.w(TAG, "Failed to restore AoD", t)
++        }
++    }
++
++    // ─── Projector enable/disable ───────────────────────────────────────
++
++    private fun enableProjector(sp: SharedPreferences) {
++        thread {
++            val mode = sp.getString(Unihertz8849Settings.projectorMode, "3") ?: "3"
++            val pm = powerManager ?: return@thread
++
++            // Step 1: Shrink display to 16:9 first
++            shrinkDisplayForProjector()
++
++            // Step 2: Disable AoD
++            val aodWasEnabled = disableAoD()
++
++            // Step 3: Pre-load focus calibration from proinfo
++            sendCalibration()
++
++            // Step 4: Sleep display and wait for sys_status == 0
++            pm.goToSleep(SystemClock.uptimeMillis())
++            if (!waitForSysStatus(0)) {
++                Log.e(TAG, "Unihertz8849 enable: display failed to sleep, aborting")
++                restoreAoD(aodWasEnabled)
++                restoreDisplay()
++                return@thread
++            }
++
++            // Step 5: Disable phone display
++            sendIoctl(500, 0, 0, 4)
++
++            // Step 6: Hardware init
++            sendIoctl(500, 0, 0, 6)
++
++            // Step 7: Wake display and wait for sys_status == 1
++            pm.wakeUp(SystemClock.uptimeMillis())
++            if (!waitForSysStatus(1)) {
++                Log.e(TAG, "Unihertz8849 enable: display failed to wake, aborting")
++                restoreAoD(aodWasEnabled)
++                restoreDisplay()
++                return@thread
++            }
++
++            // Step 8: Set projector mode
++            sendIoctl(500, 0, mode.toInt(), 0)
++            Thread.sleep(100)
++
++            // Step 9: Re-enable phone display
++            sendIoctl(500, 0, 0, 3)
++
++            // Step 10: Restore AoD
++            restoreAoD(aodWasEnabled)
++
++            // Step 11: Apply other calibration (AWB + H3 scan)
++            val otherCal = sp.getString(Unihertz8849Settings.otherCalibration, null)
++            if (otherCal != null) {
++                val parts = otherCal.split(",")
++                if (parts.size >= 3) {
++                    writeToFileNofail("$SYSFS_BASE/dlpc3421_awb_cali", parts[0])
++                    writeToFileNofail("$SYSFS_BASE/fpga_h3_scan_hori", parts[1])
++                    writeToFileNofail("$SYSFS_BASE/fpga_h3_scan_vert", parts[2])
++                }
++            }
++
++            // Step 12: Re-send focus calibration
++            sendCalibration()
++
++            // Step 13: Set initial pitch to 0
++            writeToFileNofail("$SYSFS_BASE/projector_pitch_setting", "0")
++
++            // Step 14: Set brightness from preference
++            val brightness = sp.getInt(Unihertz8849Settings.brightness, 128)
++            writeToFileNofail("$SYSFS_BASE/projector_rgb_current", brightness.toString())
++
++            // Step 15: Start temperature-reactive fan control
++            startFanControl()
++
++            // Step 16: Start auto-keystone (always on)
++            startAutoKeystone()
++
++            projectorActive = true
++            Log.d(TAG, "Unihertz8849 enable: done")
++        }
++    }
++
++    private fun disableProjector() {
++        if (!projectorActive) {
++            Log.d(TAG, "Unihertz8849 disable: projector not active, skipping")
++            return
++        }
++        thread {
++            stopAutoKeystone()
++            stopFanControl()
++
++            sendIoctl(500, 0, 0, 4)
++            Thread.sleep(500)
++            sendIoctl(500, 0, 0, 1)
++            sendIoctl(500, 0, 0, 0)
++            sendIoctl(500, 0, 0, 3)
++            Thread.sleep(50)
++
++            val aodWasEnabled = disableAoD()
++            val pm = powerManager
++            if (pm != null) {
++                pm.goToSleep(SystemClock.uptimeMillis())
++                waitForSysStatus(0)
++                pm.wakeUp(SystemClock.uptimeMillis())
++                waitForSysStatus(1)
++            }
++            restoreAoD(aodWasEnabled)
++            Thread.sleep(100)
++
++            restoreDisplay()
++            projectorActive = false
++            Log.d(TAG, "Unihertz8849 disable: done")
++        }
++    }
++
++    // ─── Auto-keystone (always on when projector is active) ─────────────
++
++    private fun startAutoKeystone() {
++        if (keystoneListener != null) return
++        val sm = sensorManager ?: return
++        val accel = accelerometer ?: return
++
++        mX = 0f; mY = 0f; mZ = 0f
++        mNewGrivatyVal = 0f; mOldGrivatyVal = 0f
++        mCount = KEYSTONE_SAMPLE_COUNT; mCountStartTime = 0L; mKeystoneChange = 1000
++
++        val listener = object : SensorEventListener {
++            override fun onSensorChanged(event: SensorEvent) { calculateOrientation(event) }
++            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
++        }
++        keystoneListener = listener
++        sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_NORMAL)
++        Log.d(TAG, "Unihertz8849: auto-keystone started")
++    }
++
++    private fun stopAutoKeystone() {
++        val listener = keystoneListener ?: return
++        sensorManager?.unregisterListener(listener)
++        keystoneListener = null
++        writeToFileNofail("$SYSFS_BASE/projector_pitch_setting", "0")
++        Log.d(TAG, "Unihertz8849: auto-keystone stopped")
++    }
++
++    /**
++     * Stock calculateOrientation() algorithm, exact replica.
++     * Accumulates 10 samples over ~2s, computes pitch correction,
++     * writes to projector_pitch_setting, resets every 3s.
++     *
++     * GSI note: sign is inverted vs stock -- use (int)(mNewGrivatyVal)
++     * instead of -(int)(mNewGrivatyVal).
++     */
++    private fun calculateOrientation(event: SensorEvent) {
++        if (mCountStartTime == 0L) mCountStartTime = SystemClock.elapsedRealtime()
++
++        val values = event.values
++
++        if (mCount > 0) {
++            mX += values[0]; mY += values[1]; mZ += values[2]
++            mCount--
++            return
++        } else if (mCount == 0) {
++            val n = KEYSTONE_SAMPLE_COUNT.toFloat()
++            var raise = mY / n
++            val avgZ = mZ / n
++            val gval: Float
++            if (raise >= 75.0f) {
++                gval = avgZ
++            } else if (raise < -75.0f) {
++                gval = -avgZ
++            } else {
++                if (avgZ > 80.0f) raise = -raise
++                gval = raise
++            }
++
++            var g = (gval * 1.68).toFloat()
++            if (g > 100.0f) g = 100.0f
++            if (g < -100.0f) g = -100.0f
++            mNewGrivatyVal = (-g) * 0.4f
++
++            if (abs(mNewGrivatyVal - mOldGrivatyVal) > KEYSTONE_CHANGE_THRESHOLD) {
++                mOldGrivatyVal = mNewGrivatyVal
++                var pitch = mNewGrivatyVal.toInt()  // GSI: no outer negation
++                if (pitch > PITCH_MAX) pitch = PITCH_MAX
++                if (pitch < PITCH_MIN) pitch = PITCH_MIN
++                if (pitch != mKeystoneChange) {
++                    mKeystoneChange = pitch
++                    writeToFileNofail("$SYSFS_BASE/projector_pitch_setting", pitch.toString())
++                    Log.d(TAG, "Unihertz8849 keystone: pitch=$pitch (raise=${mY / KEYSTONE_SAMPLE_COUNT})")
++                }
++            }
++            mCount--
++        }
++
++        if (SystemClock.elapsedRealtime() - mCountStartTime > KEYSTONE_CYCLE_MS) {
++            mCountStartTime = 0L; mCount = KEYSTONE_SAMPLE_COUNT
++            mX = 0f; mY = 0f; mZ = 0f
++            mNewGrivatyVal = 0f
++        }
++    }
++
++    // ─── Fan control ────────────────────────────────────────────────────
++
++    /**
++     * Temperature-reactive fan control, exact replica of stock
++     * ElephantProduct.getTemperature/setFanDuty logic polled every 1500ms.
++     *
++     * - Open:  start at 20%
++     * - Close: set to 0%
++     * - temp > 40°C and fan < 30% → ramp to 30%
++     * - temp > 48°C               → full blast 100%
++     * - |temp delta| >= 2°C       → gradual adjustment (delta/2 * 8 duty points)
++     */
++    private fun startFanControl() {
++        if (fanControlThread?.isAlive == true) return
++        mFanDuty = 20; mPreTemperature = 0
++        writeToFileNofail("$SYSFS_BASE/projector_fan_en", "20")
++        fanControlThread = thread {
++            while (!Thread.currentThread().isInterrupted) {
++                try {
++                    Thread.sleep(1500)
++                    updateFanFromTemperature()
++                } catch (_: InterruptedException) { break }
++                  catch (t: Throwable) { Log.w(TAG, "Fan control error", t) }
++            }
++        }
++    }
++
++    private fun stopFanControl() {
++        fanControlThread?.interrupt()
++        fanControlThread = null
++        mPreTemperature = 0; mFanDuty = 20
++        writeToFileNofail("$SYSFS_BASE/projector_fan_en", "0")
++    }
++
++    private fun updateFanFromTemperature() {
++        val tempStr = readFileNofail("$SYSFS_BASE/projector_temp", "N/A")
++        if (tempStr == "N/A" || tempStr.isEmpty()) return
++        val temp = try {
++            if (tempStr.contains(",")) tempStr.split(",")[0].trim().toInt()
++            else tempStr.trim().toInt()
++        } catch (_: NumberFormatException) { return }
++
++        if (mPreTemperature <= 0) mPreTemperature = temp
++
++        if (temp > 40 && mFanDuty < 30) {
++            mFanDuty = 30; writeToFileNofail("$SYSFS_BASE/projector_fan_en", "30")
++        } else if (temp > 48) {
++            mFanDuty = 100; writeToFileNofail("$SYSFS_BASE/projector_fan_en", "100")
++        }
++
++        if (abs(temp - mPreTemperature) >= 2) {
++            val delta = (temp - mPreTemperature) / 2
++            mFanDuty = (mFanDuty + delta * 8).coerceIn(20, 100)
++            writeToFileNofail("$SYSFS_BASE/projector_fan_en", mFanDuty.toString())
++            mPreTemperature = temp
++        }
++    }
++
++    // ─── SharedPreferences listener ─────────────────────────────────────
++
++    val spListener = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
++        // NOTE: onSharedPreferenceChanged fires for ALL keys when the listener
++        // is first registered. Guard every action to only run when meaningful.
++        val projectorOn = sp.getBoolean(Unihertz8849Settings.projectorEnabled, false)
++
++        when (key) {
++            Unihertz8849Settings.warningLight -> {
++                // Only send if value actually changed to something -- the listener
++                // fires at startup for all keys including the default (0=off).
++                val value = (sp.getString(key, "0") ?: "0").toIntOrNull() ?: 0
++                setWarningLight(value)
++            }
++            Unihertz8849Settings.campingLight -> {
++                val value = (sp.getString(key, "0") ?: "0").toIntOrNull() ?: 0
++                setCampingLight(value, sp)
++            }
++            Unihertz8849Settings.projectorEnabled -> {
++                val enabled = sp.getBoolean(key, false)
++                if (enabled) enableProjector(sp) else disableProjector()
++            }
++            Unihertz8849Settings.projectorMode -> {
++                // Only send mode change if projector is actually running
++                if (projectorOn) {
++                    val mode = sp.getString(key, "3") ?: "3"
++                    sendIoctl(500, 0, mode.toInt(), 0)
++                    sendCalibration()
++                }
++            }
++            Unihertz8849Settings.displayEnabled -> {
++                // Only send display toggle if projector is running --
++                // ioctl 500 0 0 3/4 crashes the Agold daemon when projector is off
++                if (projectorOn) {
++                    val enabled = sp.getBoolean(key, true)
++                    sendIoctl(500, 0, 0, if (enabled) 3 else 4)
++                }
++            }
++            Unihertz8849Settings.brightness -> {
++                // Only write brightness if projector is running
++                if (projectorOn) {
++                    val value = sp.getInt(key, 128)
++                    writeToFileNofail("$SYSFS_BASE/projector_rgb_current", value.toString())
++                }
++            }
++        }
++    }
++
++    // ─── Startup ────────────────────────────────────────────────────────
++
++    override fun startup(ctxt: Context) {
++        if (!Unihertz8849Settings.enabled()) return
++
++        // Tell the Agold daemon we are not a GSI and set the expected
++        // camera package name. These were previously done by agold-cmd
++        // on every invocation; now we do it once at startup.
++        try {
++            getService()?.let { svc ->
++                svc.setNotGsi("NotGsi")
++                svc.setCameraClientPackageName("com.mediatek.camera")
++            }
++        } catch (t: Throwable) {
++            Log.d(TAG, "Unihertz8849: setNotGsi/setCameraClientPackageName failed", t)
++        }
++
++        powerManager = ctxt.getSystemService(Context.POWER_SERVICE) as PowerManager
++        contentResolver = ctxt.contentResolver
++        sensorManager = ctxt.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
++        accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
++
++        val sp = PreferenceManager.getDefaultSharedPreferences(ctxt)
++        cleanupStalePreferences(sp)
++        sp.registerOnSharedPreferenceChangeListener(spListener)
++    }
++}
+diff --git a/app/src/main/java/me/phh/treble/app/Unihertz8849Settings.kt b/app/src/main/java/me/phh/treble/app/Unihertz8849Settings.kt
+new file mode 100644
+index 0000000..131004a
+--- /dev/null
++++ b/app/src/main/java/me/phh/treble/app/Unihertz8849Settings.kt
+@@ -0,0 +1,125 @@
++package me.phh.treble.app
++
++import android.content.SharedPreferences
++import android.os.Bundle
++import android.os.Handler
++import android.os.Looper
++import android.os.ServiceManager
++import android.preference.PreferenceManager
++import android.util.Log
++import vendor.mediatek.hardware.agolddaemon.IAgoldDaemon
++import java.io.File
++
++object Unihertz8849Settings : Settings {
++    val warningLight = "unihertz8849_warning_light"
++    val campingLight = "unihertz8849_camping_light"
++    val projectorEnabled = "unihertz8849_projector_enabled"
++    val projectorMode = "unihertz8849_projector_mode"
++    val displayEnabled = "unihertz8849_display_enabled"
++    val brightness = "unihertz8849_brightness"
++    val otherCalibration = "unihertz8849_other_calibration"
++    val laserEnabled = "unihertz8849_laser_enabled"
++
++    override fun enabled(): Boolean {
++        try {
++            val binder = ServiceManager.checkService(IAgoldDaemon.DESCRIPTOR + "/default")
++            if (binder == null) return false
++            return File("/sys/bus/spi/drivers/fpga_spi/projector_sys_status").exists()
++        } catch (t: Throwable) {
++            Log.d("PHH", "Unihertz8849 detection failed", t)
++            return false
++        }
++    }
++}
++
++class Unihertz8849SettingsFragment : SettingsFragment() {
++    override val preferencesResId = R.xml.pref_unihertz8849
++
++    private val handler = Handler(Looper.getMainLooper())
++    private var laserRunnable: Runnable? = null
++
++    private lateinit var sp: SharedPreferences
++    private val spListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
++        if (key == Unihertz8849Settings.laserEnabled) updateLaserState()
++    }
++
++    private fun readSysFile(path: String): String {
++        try {
++            return File(path).readText().trim()
++        } catch (t: Throwable) {
++            Log.d("PHH", "readSysFile failed for $path", t)
++        }
++        return ""
++    }
++
++    private fun isLaserActive(): Boolean {
++        val projectorOn = sp.getBoolean(Unihertz8849Settings.projectorEnabled, false)
++        val laserEnabled = sp.getBoolean(Unihertz8849Settings.laserEnabled, false)
++        return projectorOn || laserEnabled
++    }
++
++    private fun updateLaserState() {
++        if (isLaserActive()) startLaserUpdates() else stopLaserUpdates()
++    }
++
++    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
++        super.onCreatePreferences(savedInstanceState, rootKey)
++        sp = PreferenceManager.getDefaultSharedPreferences(activity)
++        sp.registerOnSharedPreferenceChangeListener(spListener)
++    }
++
++    override fun onResume() {
++        super.onResume()
++        updateLaserState()
++    }
++
++    override fun onPause() {
++        super.onPause()
++        // Turn off the laser sight when leaving the page — the hardware has
++        // no auto-off and the laser should not stay active in the background.
++        if (sp.getBoolean(Unihertz8849Settings.laserEnabled, false)) {
++            sp.edit().putBoolean(Unihertz8849Settings.laserEnabled, false).apply()
++        }
++        stopLaserUpdates()
++    }
++
++    override fun onDestroyView() {
++        super.onDestroyView()
++        sp.unregisterOnSharedPreferenceChangeListener(spListener)
++        stopLaserUpdates()
++    }
++
++    private fun startLaserUpdates() {
++        if (laserRunnable != null) return  // already running
++        val runnable = object : Runnable {
++            override fun run() {
++                try {
++                    val distance = readSysFile("/sys/nds03_ctrl/nds03_read")
++                    val pref = findPreference<androidx.preference.Preference>("unihertz8849_laser_display")
++                    pref?.summary = if (distance.isNotEmpty() && distance != "65300") {
++                        val mm = distance.toIntOrNull()
++                        when {
++                            mm == null -> "$distance mm"
++                            mm >= 1000 -> "${"%.2f".format(mm / 1000.0)} m"
++                            mm >= 10   -> "${"%.1f".format(mm / 10.0)} cm"
++                            else       -> "$mm mm"
++                        }
++                    } else
++                        "Out of range"
++                } catch (t: Throwable) {
++                    // ignore
++                }
++                handler.postDelayed(this, 1000)
++            }
++        }
++        laserRunnable = runnable
++        handler.post(runnable)
++    }
++
++    private fun stopLaserUpdates() {
++        laserRunnable?.let { handler.removeCallbacks(it) }
++        laserRunnable = null
++        findPreference<androidx.preference.Preference>("unihertz8849_laser_display")
++            ?.summary = "---"
++    }
++}
+diff --git a/app/src/main/res/values/arrays_unihertz8849.xml b/app/src/main/res/values/arrays_unihertz8849.xml
+new file mode 100644
+index 0000000..5f4e785
+--- /dev/null
++++ b/app/src/main/res/values/arrays_unihertz8849.xml
+@@ -0,0 +1,43 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string-array name="pref_unihertz8849_mode">
++        <item>Portrait</item>
++        <item>Landscape</item>
++        <item>Landscape (inverted)</item>
++    </string-array>
++    <string-array name="pref_unihertz8849_mode_values">
++        <item>1</item>
++        <item>3</item>
++        <item>6</item>
++    </string-array>
++    <string-array name="pref_unihertz8849_warning_light">
++        <item>Off</item>
++        <item>Red</item>
++        <item>Blue</item>
++        <item>Green</item>
++        <item>SOS (red/blue flash)</item>
++    </string-array>
++    <string-array name="pref_unihertz8849_warning_light_values">
++        <item>0</item>
++        <item>1</item>
++        <item>16</item>
++        <item>256</item>
++        <item>-1</item>
++    </string-array>
++    <string-array name="pref_unihertz8849_camping_light">
++        <item>Off</item>
++        <item>Full (time-limited)</item>
++        <item>Medium</item>
++        <item>Low</item>
++        <item>Fast flash</item>
++        <item>SOS flash</item>
++    </string-array>
++    <string-array name="pref_unihertz8849_camping_light_values">
++        <item>0</item>
++        <item>1</item>
++        <item>2</item>
++        <item>3</item>
++        <item>4</item>
++        <item>5</item>
++    </string-array>
++</resources>
+diff --git a/app/src/main/res/xml/pref_headers.xml b/app/src/main/res/xml/pref_headers.xml
+index ed5fb55..6641f8e 100644
+--- a/app/src/main/res/xml/pref_headers.xml
++++ b/app/src/main/res/xml/pref_headers.xml
+@@ -41,6 +41,9 @@
+     <header
+         android:fragment="me.phh.treble.app.MiscSettingsFragment"
+         android:title="Misc features" />
++    <header
++        android:fragment="me.phh.treble.app.Unihertz8849SettingsFragment"
++        android:title="Unihertz 8849" />
+     <header
+         android:fragment="me.phh.treble.app.ImsSettingsFragment"
+         android:title="IMS features" />
+diff --git a/app/src/main/res/xml/pref_unihertz8849.xml b/app/src/main/res/xml/pref_unihertz8849.xml
+new file mode 100644
+index 0000000..09f24d0
+--- /dev/null
++++ b/app/src/main/res/xml/pref_unihertz8849.xml
+@@ -0,0 +1,65 @@
++<?xml version="1.0" encoding="utf-8"?>
++<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto"
++    xmlns:android="http://schemas.android.com/apk/res/android">
++    <PreferenceCategory android:title="Lights">
++        <ListPreference
++            android:defaultValue="0"
++            android:entries="@array/pref_unihertz8849_warning_light"
++            android:entryValues="@array/pref_unihertz8849_warning_light_values"
++            android:key="unihertz8849_warning_light"
++            android:title="Warning light"
++            app:summary="LED warning light mode" />
++        <ListPreference
++            android:defaultValue="0"
++            android:entries="@array/pref_unihertz8849_camping_light"
++            android:entryValues="@array/pref_unihertz8849_camping_light_values"
++            android:key="unihertz8849_camping_light"
++            android:title="Camping light"
++            app:summary="Camping light mode" />
++
++    </PreferenceCategory>
++    <PreferenceCategory android:title="Projector">
++        <CheckBoxPreference
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:defaultValue="false"
++            android:key="unihertz8849_projector_enabled"
++            android:title="Enable projector"
++            app:summary="Turn on the built-in projector" />
++        <ListPreference
++            android:defaultValue="3"
++            android:entries="@array/pref_unihertz8849_mode"
++            android:entryValues="@array/pref_unihertz8849_mode_values"
++            android:key="unihertz8849_projector_mode"
++            android:title="Projection mode"
++            app:summary="Orientation and aspect ratio" />
++        <CheckBoxPreference
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:defaultValue="true"
++            android:key="unihertz8849_display_enabled"
++            android:title="Display"
++            app:summary="Keep the phone display on while projecting" />
++        <SeekBarPreference
++            android:defaultValue="128"
++            android:key="unihertz8849_brightness"
++            android:max="255"
++            android:min="1"
++            android:title="Brightness"
++            app:summary="Projector brightness" />
++    </PreferenceCategory>
++    <PreferenceCategory android:title="Laser range">
++        <CheckBoxPreference
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:defaultValue="false"
++            android:key="unihertz8849_laser_enabled"
++            android:title="Enable laser"
++            app:summary="Measure distance with the laser rangefinder" />
++        <Preference
++            android:key="unihertz8849_laser_display"
++            android:title="Distance"
++            android:selectable="false"
++            app:summary="---" />
++    </PreferenceCategory>
++</PreferenceScreen>
+-- 
+2.47.3
+

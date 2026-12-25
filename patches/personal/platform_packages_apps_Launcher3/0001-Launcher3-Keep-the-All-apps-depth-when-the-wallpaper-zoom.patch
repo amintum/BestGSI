@@ -1,0 +1,46 @@
+From 8fe80d1653896ed80df51930acbd50012a269d38 Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 03:03:22 +0100
+Subject: [PATCH] Launcher3: Keep the All apps depth when the wallpaper zoom is
+ off
+
+The GSI sets the framework config_wallpaperMaxScale to 1, so the window
+manager never zooms the wallpaper (see "wallpaper: disable the zoom by
+default" in frameworks/base).
+
+Quickstep reads the same value to compute the bottom sheet depth used
+by the All apps panel and the widget picker. That depth also drives the
+background blur, and with a max scale of 1 the mapping range collapses:
+Utilities.mapToRange() logs "range has 0 length" and returns 0, so the
+blur behind those panels disappears on devices that support window
+blur.
+
+Keep the AOSP value (1.10) for the launcher's own calculation. The
+depth and blur behave as before, while the wallpaper itself stays
+unzoomed because the window manager still uses the framework value.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ quickstep/res/values/config.xml | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/quickstep/res/values/config.xml b/quickstep/res/values/config.xml
+index fcad7e1..0a9ad4c 100644
+--- a/quickstep/res/values/config.xml
++++ b/quickstep/res/values/config.xml
+@@ -37,10 +37,11 @@
+     <item type="id" name="action_move_to_bottom_or_right" />
+     <item type="id" name="action_create_application_bubble" />
+ 
+-    <!-- The max scale for the wallpaper when it's zoomed in -->
+-    <item name="config_wallpaperMaxScale" format="float" type="dimen">
+-        @*android:dimen/config_wallpaperMaxScale
+-    </item>
++    <!-- The max scale for the wallpaper when it's zoomed in.
++         Kept at the AOSP default on purpose: the GSI sets the framework value to 1 to turn the
++         wallpaper zoom off, but launcher derives the All apps / widget picker depth (which also
++         drives the background blur) from this value and would end up with no depth at all. -->
++    <item name="config_wallpaperMaxScale" format="float" type="dimen">1.10</item>
+ 
+     <string name="setup_wizard_pkg" translatable="false" />
+ 

@@ -1,0 +1,123 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "Christopher A. Williamson" <contact@chrisaw.io>
+Date: Tue, 10 Nov 2026 12:41:25 +0000
+Subject: [PATCH] Restore the VNDK 28/29 compat symlinks on the N4 targets
+
+soong stopped installing /system/lib{,64}/vndk{,-sp}-{28,29} with the
+vndk apexes in android 17, but prebuilt vndk 28/29 libs and pre-r
+vendors still use these paths. Install them again as install_symlink
+modules pointing at /apex/com.android.vndk.v{28,29}/lib{,64}.
+
+[24.0: split out of RestlessOS 'gsi: product trim adjustments'
+(build/make). build/soong 9b82cbcae "apex: clean up vndk symlinks"
+(Sep 2025) removed these links; lineage-23.2 still created them. The
+com.android.virt removal of the original patch is left out because this
+tree keeps AVF. Moved to device/phh/treble and added only to the N4
+targets, which ship VNDK 28 and 29, so the NE targets get no dangling
+links.]
+---
+ lineage_arm64_bgN4.mk      |  1 +
+ lineage_arm64_bvN4.mk      |  1 +
+ vndk-compat/Android.bp     | 51 ++++++++++++++++++++++++++++++++++++++
+ vndk-compat/vndk-compat.mk | 11 ++++++++
+ 4 files changed, 64 insertions(+)
+ create mode 100644 vndk-compat/Android.bp
+ create mode 100644 vndk-compat/vndk-compat.mk
+
+diff --git a/lineage_arm64_bgN4.mk b/lineage_arm64_bgN4.mk
+index 4f0beca..8bc5f9c 100644
+--- a/lineage_arm64_bgN4.mk
++++ b/lineage_arm64_bgN4.mk
+@@ -18,4 +18,5 @@ LINEAGE_BUILD := GSI
+ #EXT4
+ LINEAGE_EXTRAVERSION := -EXT4
+ PRODUCT_EXTRA_VNDK_VERSIONS += 28 29
++$(call inherit-product, device/phh/treble/vndk-compat/vndk-compat.mk)
+ TARGET_PRODUCT_PROP += device/phh/treble/product.prop
+diff --git a/lineage_arm64_bvN4.mk b/lineage_arm64_bvN4.mk
+index d827c38..867cf0b 100644
+--- a/lineage_arm64_bvN4.mk
++++ b/lineage_arm64_bvN4.mk
+@@ -18,4 +18,5 @@ LINEAGE_BUILD := GSI
+ #EXT4
+ LINEAGE_EXTRAVERSION := -EXT4
+ PRODUCT_EXTRA_VNDK_VERSIONS += 28 29
++$(call inherit-product, device/phh/treble/vndk-compat/vndk-compat.mk)
+ TARGET_PRODUCT_PROP += device/phh/treble/product.prop
+diff --git a/vndk-compat/Android.bp b/vndk-compat/Android.bp
+new file mode 100644
+index 0000000..1f5bfee
+--- /dev/null
++++ b/vndk-compat/Android.bp
+@@ -0,0 +1,51 @@
++// soong stopped installing these with the vndk apexes in android 17
++// (build/soong "apex: clean up vndk symlinks"), but prebuilt vndk 28/29
++// libs and pre-r vendors still use these paths.
++
++install_symlink {
++    name: "gsi_lib_vndk-28_symlink",
++    installed_location: "lib/vndk-28",
++    symlink_target: "/apex/com.android.vndk.v28/lib",
++}
++
++install_symlink {
++    name: "gsi_lib64_vndk-28_symlink",
++    installed_location: "lib64/vndk-28",
++    symlink_target: "/apex/com.android.vndk.v28/lib64",
++}
++
++install_symlink {
++    name: "gsi_lib_vndk-sp-28_symlink",
++    installed_location: "lib/vndk-sp-28",
++    symlink_target: "/apex/com.android.vndk.v28/lib",
++}
++
++install_symlink {
++    name: "gsi_lib64_vndk-sp-28_symlink",
++    installed_location: "lib64/vndk-sp-28",
++    symlink_target: "/apex/com.android.vndk.v28/lib64",
++}
++
++install_symlink {
++    name: "gsi_lib_vndk-29_symlink",
++    installed_location: "lib/vndk-29",
++    symlink_target: "/apex/com.android.vndk.v29/lib",
++}
++
++install_symlink {
++    name: "gsi_lib64_vndk-29_symlink",
++    installed_location: "lib64/vndk-29",
++    symlink_target: "/apex/com.android.vndk.v29/lib64",
++}
++
++install_symlink {
++    name: "gsi_lib_vndk-sp-29_symlink",
++    installed_location: "lib/vndk-sp-29",
++    symlink_target: "/apex/com.android.vndk.v29/lib",
++}
++
++install_symlink {
++    name: "gsi_lib64_vndk-sp-29_symlink",
++    installed_location: "lib64/vndk-sp-29",
++    symlink_target: "/apex/com.android.vndk.v29/lib64",
++}
+diff --git a/vndk-compat/vndk-compat.mk b/vndk-compat/vndk-compat.mk
+new file mode 100644
+index 0000000..11b1da4
+--- /dev/null
++++ b/vndk-compat/vndk-compat.mk
+@@ -0,0 +1,11 @@
++# /system/lib{,64}/vndk{,-sp}-{28,29} -> /apex/com.android.vndk.v{28,29}/lib{,64}
++# Only for targets that ship VNDK 28 and 29 (PRODUCT_EXTRA_VNDK_VERSIONS).
++PRODUCT_PACKAGES += \
++    gsi_lib_vndk-28_symlink \
++    gsi_lib_vndk-sp-28_symlink \
++    gsi_lib64_vndk-28_symlink \
++    gsi_lib64_vndk-sp-28_symlink \
++    gsi_lib_vndk-29_symlink \
++    gsi_lib_vndk-sp-29_symlink \
++    gsi_lib64_vndk-29_symlink \
++    gsi_lib64_vndk-sp-29_symlink
+-- 
+2.47.3
+

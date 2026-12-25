@@ -1,0 +1,157 @@
+From 1434e7ad5aecf99f025b43937b9275da6449e1e3 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 17:56:30 +0800
+Subject: [PATCH 36/38] SystemUI: move edit/settings/power buttons in QS footer
+
+Show the edit button on the physical left and the settings and power
+buttons on the physical right, and always provide the power button.
+---
+ .../qs/composefragment/QSFragmentCompose.kt   | 61 ++++++++++++++++++-
+ .../ui/viewmodel/FooterActionsViewModel.kt    |  8 +--
+ 2 files changed, 62 insertions(+), 7 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+index 10b9a7ab5..1fc54e35c 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+@@ -50,10 +50,12 @@ import androidx.compose.foundation.layout.offset
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.requiredHeight
+ import androidx.compose.foundation.layout.requiredHeightIn
++import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.systemBars
+ import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.layout.windowInsetsBottomHeight
+ import androidx.compose.foundation.verticalScroll
++import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.material3.TextButton
+@@ -83,6 +85,7 @@ import androidx.compose.ui.layout.positionInRoot
+ import androidx.compose.ui.layout.positionOnScreen
+ import androidx.compose.ui.platform.ComposeView
+ import androidx.compose.ui.platform.LocalConfiguration
++import androidx.compose.ui.platform.LocalLayoutDirection
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.res.dimensionResource
+ import androidx.compose.ui.res.stringResource
+@@ -92,6 +95,7 @@ import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.IntOffset
+ import androidx.compose.ui.unit.IntRect
++import androidx.compose.ui.unit.LayoutDirection
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.lerp
+ import androidx.compose.ui.unit.round
+@@ -102,6 +106,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.lifecycle.lifecycleScope
+ import androidx.lifecycle.repeatOnLifecycle
+ import com.android.app.tracing.coroutines.launchTraced
++import com.android.compose.animation.Expandable
+ import com.android.compose.animation.scene.ContentKey
+ import com.android.compose.animation.scene.ContentScope
+ import com.android.compose.animation.scene.ElementKey
+@@ -153,7 +158,10 @@ import com.android.systemui.qs.composefragment.ui.NotificationScrimClipParams
+ import com.android.systemui.qs.composefragment.ui.quickQuickSettingsToQuickSettings
+ import com.android.systemui.qs.composefragment.ui.toEditMode
+ import com.android.systemui.qs.composefragment.viewmodel.QSFragmentComposeViewModel
++import com.android.systemui.common.ui.compose.Icon
+ import com.android.systemui.qs.footer.ui.compose.FooterActions
++import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsButtonViewModel
++import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsViewModel
+ import com.android.systemui.qs.panels.shared.model.QSFragmentComposeClippingTableLog
+ import com.android.systemui.qs.panels.ui.compose.EditMode
+ import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
+@@ -941,11 +949,28 @@ constructor(
+                                                         )
+                                                     }
+                                                 }
++                                                // Physical left: edit pencil. Physical right:
++                                                // settings + power. Same in LTR and RTL.
++                                                val isRtl =
++                                                    LocalLayoutDirection.current ==
++                                                        LayoutDirection.Rtl
+                                                 EditModeButton(
+                                                     viewModel = editButtonViewModel,
+-                                                    modifier = Modifier.align(Alignment.CenterEnd),
++                                                    modifier =
++                                                        Modifier.align(
++                                                            if (isRtl) Alignment.CenterEnd
++                                                            else Alignment.CenterStart
++                                                        ),
+                                                     isVisible = isListening(),
+                                                 )
++                                                FooterSettingsPowerButtons(
++                                                    viewModel = viewModel.footerActionsViewModel,
++                                                    modifier =
++                                                        Modifier.align(
++                                                            if (isRtl) Alignment.CenterStart
++                                                            else Alignment.CenterEnd
++                                                        ),
++                                                )
+                                             }
+                                         },
+                                     )
+@@ -1577,6 +1602,40 @@ fun QuickSettingsLayout(
+     }
+ }
+ 
++/** Settings and Power buttons, drawn like the edit pencil (icon only, no background). */
++@Composable
++private fun FooterSettingsPowerButtons(
++    viewModel: FooterActionsViewModel,
++    modifier: Modifier = Modifier,
++) {
++    val settings by viewModel.settings.collectAsStateWithLifecycle(initialValue = null)
++    val power = viewModel.power
++    // Keep the order Settings, then Power at the far right, in LTR and RTL.
++    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
++        Row(modifier = modifier) {
++            settings?.let { FooterIconButton(it) }
++            power?.let { FooterIconButton(it) }
++        }
++    }
++}
++
++@Composable
++private fun FooterIconButton(model: FooterActionsButtonViewModel, modifier: Modifier = Modifier) {
++    val tint = MaterialTheme.colorScheme.onSurface
++    Expandable(
++        color = Color.Transparent,
++        contentColor = tint,
++        shape = RoundedCornerShape(28.dp),
++        onClick = model.onClick,
++        modifier = modifier.size(48.dp),
++        useModifierBasedImplementation = true,
++    ) {
++        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
++            Icon(model.icon, Modifier.size(24.dp), tint = tint)
++        }
++    }
++}
++
+ private object ResIdTags {
+     const val quickSettingsPanel = "quick_settings_panel"
+     const val quickQsPanel = "quick_qs_panel"
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/footer/ui/viewmodel/FooterActionsViewModel.kt b/packages/SystemUI/src/com/android/systemui/qs/footer/ui/viewmodel/FooterActionsViewModel.kt
+index 1095b8aac..daa733eb4 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/footer/ui/viewmodel/FooterActionsViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/footer/ui/viewmodel/FooterActionsViewModel.kt
+@@ -298,12 +298,8 @@ fun createFooterActionsViewModel(
+             }
+             .distinctUntilChanged()
+ 
+-    val power =
+-        if (showPowerButton) {
+-            PowerActionViewModel(qsThemedContext, ::onPowerButtonClicked)
+-        } else {
+-            null
+-        }
++    // BestGSI: the power button is always available (the Quick Settings panel shows it).
++    val power = PowerActionViewModel(qsThemedContext, ::onPowerButtonClicked)
+ 
+     val textFeedback = textFeedbackInteractor.textFeedback.map { it.load(qsThemedContext) }
+ 
+-- 
+2.43.0
+

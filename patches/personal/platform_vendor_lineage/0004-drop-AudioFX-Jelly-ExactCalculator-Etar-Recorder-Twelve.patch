@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 00:00:00 +0000
+Subject: [PATCH] vendor/lineage: drop AudioFX Jelly ExactCalculator Etar Recorder Twelve
+
+Drop AudioFX, Jelly, ExactCalculator, Etar, Recorder and Twelve from the
+GSI product packages so they are not shipped in the system image, and
+remove the now-dangling iconloader calendar/clock component strings.
+
+---
+ config/common.mk                                   |    6 ------
+ config/common_mobile_full.mk                       |   10 +---------
+ .../systemui/iconloaderlib/res/values/config.xml   |    7 +------
+ 3 files changed, 2 insertions(+), 21 deletions(-)
+
+diff --git a/config/common.mk b/config/common.mk
+index dd8af1b..889be24 100644
+--- a/config/common.mk
++++ b/config/common.mk
+@@ -139,12 +139,6 @@ PRODUCT_PACKAGES += \
+     framework_compatibility_matrix.lineage.xml
+ 
+ # Lineage packages
+-ifeq ($(PRODUCT_IS_ATV),)
+-PRODUCT_PACKAGES += \
+-    ExactCalculator \
+-    Jelly
+-endif
+-
+ ifeq ($(PRODUCT_IS_AUTOMOTIVE),)
+ PRODUCT_PACKAGES += \
+     LineageParts
+diff --git a/config/common_mobile_full.mk b/config/common_mobile_full.mk
+index 4de1d42..5892262 100644
+--- a/config/common_mobile_full.mk
++++ b/config/common_mobile_full.mk
+@@ -9,22 +9,14 @@ $(call inherit-product-if-exists, external/google-fonts/google-sans-flex/fonts.m
+ # Apps
+ PRODUCT_PACKAGES += \
+     Camelot \
+-    Etar \
+     Profiles \
+-    Recorder \
+-    Seedvault \
+-    Twelve
++    Seedvault
+ 
+ ifneq ($(PRODUCT_NO_CAMERA),true)
+ PRODUCT_PACKAGES += \
+     Aperture
+ endif
+ 
+-ifneq ($(TARGET_EXCLUDES_AUDIOFX),true)
+-PRODUCT_PACKAGES += \
+-    AudioFX
+-endif
+-
+ # Extra cmdline tools
+ PRODUCT_PACKAGES += \
+     unrar \
+diff --git a/overlay/common/frameworks/libs/systemui/iconloaderlib/res/values/config.xml b/overlay/common/frameworks/libs/systemui/iconloaderlib/res/values/config.xml
+index 0c3e416..05c56c0 100644
+--- a/overlay/common/frameworks/libs/systemui/iconloaderlib/res/values/config.xml
++++ b/overlay/common/frameworks/libs/systemui/iconloaderlib/res/values/config.xml
+@@ -16,9 +16,4 @@
+ ** limitations under the License.
+ */
+ -->
+-<resources>
+-
+-    <string name="calendar_component_name" translatable="false">org.lineageos.etar/com.android.calendar.AllInOneActivity</string>
+-    <string name="clock_component_name" translatable="false">com.android.deskclock/com.android.deskclock.DeskClockApplication</string>
+-
+-</resources>
++<resources></resources>
+--
+2.47.0

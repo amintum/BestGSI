@@ -1,0 +1,34 @@
+From 919cab63f3ca2a9c4db696f561e2b055bde3da64 Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 20:55:39 +0100
+Subject: [PATCH] sepolicy: let SystemUI read the charger type of Xiaomi
+ kernels
+
+The live charging details on the lock screen show the charger type that
+Xiaomi kernels report in /sys/class/power_supply/usb/real_type (USB_PD,
+HVCHG, DCP, ...). The vendor labels that node sysfs_usb_supply and only
+lets system_app read it; allow platform_app to search the power_supply
+directories and read the node. sysfs_batteryinfo files stay off limits.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ sepolicy/xiaomi.te | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/sepolicy/xiaomi.te b/sepolicy/xiaomi.te
+index f9412c0..86b8202 100644
+--- a/sepolicy/xiaomi.te
++++ b/sepolicy/xiaomi.te
+@@ -16,3 +16,9 @@ allow shell vendor_sysfs_displayfeature:dir search;
+ type vendor_touch_init_shell, domain;
+ type vendor_fp_prop, property_type;
+ allow vendor_touch_init_shell vendor_fp_prop:property_service set;
++
++# SystemUI shows the charger type of Xiaomi kernels (power_supply/usb/real_type: USB_PD,
++# HVCHG, ...) in the live charging details on the lock screen
++allow platform_app sysfs_batteryinfo:dir search;
++allow platform_app sysfs_usb_supply:dir search;
++allow platform_app sysfs_usb_supply:file r_file_perms;
+-- 
+2.47.3
+

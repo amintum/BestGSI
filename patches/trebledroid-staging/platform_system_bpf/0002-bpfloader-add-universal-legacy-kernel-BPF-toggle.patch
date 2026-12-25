@@ -1,0 +1,51 @@
+From 2a95f6e10fc235b917b18ea7aff9c468f8e7e7c9 Mon Sep 17 00:00:00 2001
+From: doze-off <viniciussadxxx@gmail.com>
+Date: Fri, 20 Nov 2026 06:30:47 +0000
+Subject: [PATCH] bpfloader: add universal legacy-kernel BPF toggle
+
+[24.0: the spoof now only raises kernels older than 5.10.239 and never
+lowers a newer one. Reporting a fixed 5.10.239 made netd abort on 6.1+
+kernels: BpfHandler getsockoptTest() expects EPERM below 6.1 and gets
+EINVAL. With the property off or unset the real version is used, which
+is what kernels without backported 5.10 BPF features need.]
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I6a03d0355ecf1fccd339f15049665a6d0ed9229f
+---
+ loader/bpfloader.rs | 16 +++++++++++-----
+ 1 file changed, 11 insertions(+), 5 deletions(-)
+
+diff --git a/loader/bpfloader.rs b/loader/bpfloader.rs
+index 50fdd73..01ac846 100644
+--- a/loader/bpfloader.rs
++++ b/loader/bpfloader.rs
+@@ -488,10 +488,11 @@ fn parse_release(release: &str) -> (u32, u32, u32) {
+ }
+ 
+ fn kernel_version() -> Result<u32, anyhow::Error> {
+-    if let Some(kver_override) = system_properties::read("ro.bpf.kver_override")? {
+-        let (major, minor, sub) = parse_release(&kver_override);
+-        return Ok(kver(major, minor, sub));
+-    }
++    let traffic_fallback = system_properties::read(
++        "persist.sys.phh.traffic_indicator_fallback",
++    )?
++    .unwrap_or_default();
++
+     let mut buf: MaybeUninit<utsname> = MaybeUninit::zeroed();
+     // SAFETY: If uname returns 0, the buf should be properly initialized.
+     if unsafe { uname(buf.as_mut_ptr()) } != 0 {
+@@ -506,7 +507,12 @@ fn kernel_version() -> Result<u32, anyhow::Error> {
+         .map_err(|e| anyhow!("utsname release string is not valid UTF-8: {}", e))?;
+ 
+     let (major, minor, sub) = parse_release(release);
+-    Ok(kver(major, minor, sub))
++    let real = kver(major, minor, sub);
++    // The spoof only raises older kernels to 5.10.239, never lowers a newer one
++    if traffic_fallback == "false" {
++        return Ok(real.max(kver(5, 10, 239)));
++    }
++    Ok(real)
+ }
+ 
+ fn set_skip_loading(

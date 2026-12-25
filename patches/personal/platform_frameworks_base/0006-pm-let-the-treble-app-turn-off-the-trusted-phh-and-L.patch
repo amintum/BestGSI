@@ -1,0 +1,52 @@
+From ce894be63433b229ecd5fa8e5c46622fb33f2760 Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 13:33:58 +0100
+Subject: [PATCH] pm: let the treble app turn off the trusted phh and
+ Langsdorff keys
+
+Apps signed with the phh key (trebledroid 0051) or the Langsdorff key
+(staging 0038) skip the signature checks on install, may join any
+shared user such as android.uid.phone, get the platform signature
+permissions and the platform SELinux domain. That is how their IMS apps
+work, but it also hands those key holders system rights.
+
+Read persist.sys.phh.trust_phh_key and persist.sys.phh.trust_langsdorff_key
+in doesSignatureMatchPHH(), both true by default so nothing changes
+unless the treble app turns a key off. New installs follow at once,
+installed apps at the next boot scan.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Ibef567a4fdb8ebce69cba1dbd1b2404c8cdcf070
+---
+ .../server/pm/PackageManagerServiceUtils.java      | 14 +++++++++++---
+ 1 file changed, 11 insertions(+), 3 deletions(-)
+
+diff --git a/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java b/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java
+index 9d806112c909..1c211755066e 100644
+--- a/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java
++++ b/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java
+@@ -227,10 +227,18 @@ public class PackageManagerServiceUtils {
+         return maxModifiedTime;
+     }
+ 
++    // Each trusted key can be turned off in the treble app; installed apps follow after a reboot
++    private static final String PROP_TRUST_PHH_KEY = "persist.sys.phh.trust_phh_key";
++    private static final String PROP_TRUST_LANGSDORFF_KEY = "persist.sys.phh.trust_langsdorff_key";
++
+     protected static boolean doesSignatureMatchPHH(SigningDetails signingDetails) {
+-        return signingDetails.getSignatures() != null
+-                && (Signature.areExactMatch(signingDetails, new Signature[]{PHH_SIGNATURE})
+-                || Signature.areExactMatch(signingDetails, new Signature[]{LANGSDORFF_SIGNATURE}));
++        if (signingDetails.getSignatures() == null) {
++            return false;
++        }
++        return (SystemProperties.getBoolean(PROP_TRUST_PHH_KEY, true)
++                && Signature.areExactMatch(signingDetails, new Signature[]{PHH_SIGNATURE}))
++                || (SystemProperties.getBoolean(PROP_TRUST_LANGSDORFF_KEY, true)
++                && Signature.areExactMatch(signingDetails, new Signature[]{LANGSDORFF_SIGNATURE}));
+     }
+ 
+     private static File getSettingsProblemFile() {
+-- 
+2.47.3
+

@@ -1,0 +1,105 @@
+From a63e07d8e4e46e4aa077d6dc3023f6908bafc9a0 Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 06:07:30 +0100
+Subject: [PATCH] soong_ui: allow capping the soong_build heap with
+ SOONG_BUILD_GOMEMLIMIT
+
+soong_build analyses the whole tree in one Go process and is started
+through "env -i", so GOMEMLIMIT/GOGC exported in the shell never reach
+it. With the default GOGC=100 the heap may grow to about twice the live
+data; on a 62 GB / -j8 machine the 24.0 analysis peaked at 49.3 GB RSS
+("soong bootstrap ... maxrss" in out/soong.log) and pushed the desktop
+into swap.
+
+SOONG_BUILD_GOMEMLIMIT (a Go memory size, e.g. 36GiB) is now passed to
+soong_build as GOMEMLIMIT. The Go GC then collects more often to stay
+below that soft limit: less RAM for some extra CPU time. It is not a
+hard cap; if the live data alone is larger, the analysis still
+finishes. Invalid values are reported and ignored. Unset, nothing
+changes.
+
+Only this one variable is added to the soong_build environment:
+bootstrap writes that map in random order, so several variables would
+change the command line and rerun soong_build on every build.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ui/build/config.go | 24 ++++++++++++++++++++++++
+ ui/build/soong.go  |  5 +++++
+ 2 files changed, 29 insertions(+)
+
+diff --git a/ui/build/config.go b/ui/build/config.go
+index d2431f34a..822fea878 100644
+--- a/ui/build/config.go
++++ b/ui/build/config.go
+@@ -24,6 +24,7 @@ import (
+ 	"os/exec"
+ 	"os/user"
+ 	"path/filepath"
++	"regexp"
+ 	"runtime"
+ 	"slices"
+ 	"strconv"
+@@ -143,6 +144,9 @@ type configImpl struct {
+ 
+ 	enforceNoReanalysis bool
+ 
++	// Go heap soft limit (GOMEMLIMIT) for soong_build, from SOONG_BUILD_GOMEMLIMIT
++	soongBuildGoMemLimit string
++
+ 	// Autodetected
+ 	totalRAM      uint64
+ 	systemCpuInfo *metrics.CpuInfo
+@@ -368,6 +372,18 @@ func newConfig(ctx Context, isDumpVar bool, args ...string) Config {
+ 		ret.partialAnalysisTargets = value
+ 	}
+ 
++	// soong_build runs with an empty environment (env -i), so a GOMEMLIMIT
++	// exported in the shell never reaches it. SOONG_BUILD_GOMEMLIMIT is
++	// forwarded to it as GOMEMLIMIT, which makes the Go GC keep the heap of the
++	// analysis below that soft limit, e.g. SOONG_BUILD_GOMEMLIMIT=36GiB.
++	if value, ok := ret.environ.Get("SOONG_BUILD_GOMEMLIMIT"); ok && value != "" {
++		if goMemLimitRe.MatchString(value) {
++			ret.soongBuildGoMemLimit = value
++		} else {
++			ctx.Printf("Ignoring invalid SOONG_BUILD_GOMEMLIMIT=%q (expected a number with an optional B, KiB, MiB, GiB or TiB suffix, e.g. 36GiB)", value)
++		}
++	}
++
+ 	if ret.ninjaWeightListSource == HINT_FROM_SOONG {
+ 		ret.environ.Set("SOONG_GENERATES_NINJA_HINT", "always")
+ 	} else if ret.ninjaWeightListSource == DEFAULT {
+@@ -1569,6 +1585,14 @@ func (c *configImpl) Parallel() int {
+ 	return c.parallel
+ }
+ 
++// Values accepted by the Go runtime for GOMEMLIMIT.
++var goMemLimitRe = regexp.MustCompile(`^[0-9]+(B|KiB|MiB|GiB|TiB)?$`)
++
++// SoongBuildGoMemLimit returns the GOMEMLIMIT to run soong_build with, or "".
++func (c *configImpl) SoongBuildGoMemLimit() string {
++	return c.soongBuildGoMemLimit
++}
++
+ func (c *configImpl) GetSourceRootDirs() []string {
+ 	return c.sourceRootDirs
+ }
+diff --git a/ui/build/soong.go b/ui/build/soong.go
+index 4521b4abe..174bb2759 100644
+--- a/ui/build/soong.go
++++ b/ui/build/soong.go
+@@ -230,6 +230,11 @@ func (pb PrimaryBuilderFactory) primaryBuilderInvocation(config Config) bootstra
+ 		// https://github.com/golang/proposal/blob/master/design/24543-non-cooperative-preemption.md
+ 		invocationEnv["GODEBUG"] = "asyncpreemptoff=1"
+ 	}
++	if limit := pb.config.SoongBuildGoMemLimit(); limit != "" {
++		// Only one variable is added here: bootstrap writes the map in random
++		// order, and a changing command line would rerun soong_build every time.
++		invocationEnv["GOMEMLIMIT"] = limit
++	}
+ 
+ 	var allArgs []string
+ 	allArgs = append(allArgs, pb.specificArgs...)
+-- 
+2.47.3
+

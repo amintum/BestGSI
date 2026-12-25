@@ -1,0 +1,27 @@
+From 2f416752692cb418a0198fc946e7c8ebb6bfd5e8 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 18:48:31 +0500
+Subject: [PATCH] SystemUI: hide old notification list
+
+---
+ .../notification/stack/NotificationStackScrollLayout.java     | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java
+index a34fcfc6a..8cec1b4e3 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java
+@@ -6891,6 +6891,10 @@ public class NotificationStackScrollLayout
+ 
+     @Override
+     protected void dispatchDraw(@NonNull Canvas canvas) {
++        // Unlocked phone shade: the list is drawn inside the QS panel, so draw nothing here.
++        if (mQsContentLimit == Integer.MAX_VALUE) {
++            return;
++        }
+         if (mBlurEffect != null) {
+             spewLog("Applying blur RenderEffect to NotificationStackScrollLayout");
+             // reuse the cached RenderNode to blur
+-- 
+2.43.0
+

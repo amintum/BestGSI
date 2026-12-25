@@ -1,0 +1,32 @@
+From d01b2a70dd0ea5c7f5725e192850d31fdfbaf1d9 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 20:31:32 +0500
+Subject: [PATCH] SystemUI: add temporary QS panel visibility marker
+
+---
+ .../android/systemui/qs/composefragment/QSFragmentCompose.kt    | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+index 7e5adc5b3..2387695db 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+@@ -36,6 +36,7 @@ import android.widget.FrameLayout
+ import androidx.annotation.VisibleForTesting
+ import androidx.compose.animation.core.tween
+ import androidx.compose.foundation.ScrollState
++import androidx.compose.foundation.background
+ import androidx.compose.foundation.isSystemInDarkTheme
+ import androidx.compose.foundation.layout.Arrangement.spacedBy
+ import androidx.compose.foundation.layout.Box
+@@ -305,6 +306,7 @@ constructor(
+                             // ComposeView is made alpha 0, but touches are still being captured
+                             // by the composables.
+                             .thenIf(viewModel.showingMirror) { Modifier.gesturesDisabled() }
++                            .background(Color.Magenta)
+                 ) {
+                     CollapsableQuickSettingsSTL()
+                 }
+-- 
+2.43.0
+

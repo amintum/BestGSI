@@ -1,0 +1,57 @@
+From f85dad53f7f98a69a72fa45786c9c91d42daf580 Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 17:58:29 +0100
+Subject: [PATCH] sysbta: split the audio tags with strtok_r
+
+CovertAudioTagFromV7() runs for the source metadata of output streams
+and the sink metadata of input streams, which arrive on different audio
+threads. strtok() keeps its position in a static buffer, so two calls at
+the same time can return each other's tags. Use strtok_r() like the AOSP
+Bluetooth audio HAL this code was copied from, and drop the redundant
+std::move() around the returned temporaries (-Wpessimizing-move).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ bluetooth/audio/hw/device_port_proxy.cc | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/bluetooth/audio/hw/device_port_proxy.cc b/bluetooth/audio/hw/device_port_proxy.cc
+index 3e361b8..98c3065 100644
+--- a/bluetooth/audio/hw/device_port_proxy.cc
++++ b/bluetooth/audio/hw/device_port_proxy.cc
+@@ -103,11 +103,12 @@ std::vector<std::string> CovertAudioTagFromV7(char* tags_v7) {
+   std::vector<std::string> tags;
+   char tags_copy[AUDIO_ATTRIBUTES_TAGS_MAX_SIZE];
+   strlcpy(tags_copy, tags_v7, AUDIO_ATTRIBUTES_TAGS_MAX_SIZE);
+-  char* tag = strtok(tags_copy, ";");
++  char* saveptr;
++  char* tag = strtok_r(tags_copy, ";", &saveptr);
+ 
+   while (tag != NULL) {
+     tags.push_back(tag);
+-    tag = strtok(NULL, ";");
++    tag = strtok_r(NULL, ";", &saveptr);
+   }
+ 
+   return tags;
+@@ -615,7 +616,7 @@ void BluetoothAudioPortAidl::UpdateSourceMetadata(
+     hal_source_metadata.tracks[i].contentType = static_cast<AudioContentType>(
+         source_metadata->tracks[i].base.content_type);
+     hal_source_metadata.tracks[i].tags =
+-        std::move(CovertAudioTagFromV7(source_metadata->tracks[i].tags));
++        CovertAudioTagFromV7(source_metadata->tracks[i].tags);
+   }
+ 
+   BluetoothAudioSessionControl::UpdateSourceMetadata(session_type_,
+@@ -641,7 +642,7 @@ void BluetoothAudioPortAidl::UpdateSinkMetadata(
+         static_cast<AudioSource>(sink_metadata->tracks[i].base.source);
+     hal_sink_metadata.tracks[i].gain = sink_metadata->tracks[i].base.gain;
+     hal_sink_metadata.tracks[i].tags =
+-        std::move(CovertAudioTagFromV7(sink_metadata->tracks[i].tags));
++        CovertAudioTagFromV7(sink_metadata->tracks[i].tags);
+   }
+ 
+   BluetoothAudioSessionControl::UpdateSinkMetadata(session_type_,
+-- 
+2.47.3
+

@@ -1,0 +1,27 @@
+From 38f62494c5d4405f7c0b9e1c55a9102f5d0413f5 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 15:34:39 +0500
+Subject: [PATCH] Guard AppSearch VM path behind virtualization feature; no
+ com.android.virt on this build
+
+---
+ .../IsolatedStorageServiceManager.java                      | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/service/java/com/android/server/appsearch/isolated_storage_service/IsolatedStorageServiceManager.java b/service/java/com/android/server/appsearch/isolated_storage_service/IsolatedStorageServiceManager.java
+index e99862d..611eda6 100644
+--- a/service/java/com/android/server/appsearch/isolated_storage_service/IsolatedStorageServiceManager.java
++++ b/service/java/com/android/server/appsearch/isolated_storage_service/IsolatedStorageServiceManager.java
+@@ -232,6 +232,12 @@ public class IsolatedStorageServiceManager {
+                             + Build.VERSION.SDK_INT);
+             return false;
+         }
++        // This build has no com.android.virt, so the VM classes do not exist.
++        // Return before anything below names them.
++        if (!context.getPackageManager()
++                .hasSystemFeature("android.software.virtualization_framework")) {
++            return false;
++        }
+         VirtualMachineManager vmm = context.getSystemService(VirtualMachineManager.class);
+         // Devices that support AVF are not required to support protected VMs.
+         if (vmm == null) {

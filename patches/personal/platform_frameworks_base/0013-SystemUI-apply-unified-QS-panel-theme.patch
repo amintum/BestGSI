@@ -1,0 +1,285 @@
+From 055bb23c0b0ab11ebeffb7aba66ee79a47d64e71 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 20:32:44 +0500
+Subject: [PATCH] SystemUI: apply unified QS panel theme
+
+---
+ .../com/android/compose/theme/PanelTheme.kt   | 188 ++++++++++++++++++
+ .../qs/composefragment/QSFragmentCompose.kt   |   6 +-
+ .../ui/compose/infinitegrid/CommonTile.kt     |   9 +-
+ 3 files changed, 198 insertions(+), 5 deletions(-)
+ create mode 100644 packages/SystemUI/compose/core/src/com/android/compose/theme/PanelTheme.kt
+
+diff --git a/packages/SystemUI/compose/core/src/com/android/compose/theme/PanelTheme.kt b/packages/SystemUI/compose/core/src/com/android/compose/theme/PanelTheme.kt
+new file mode 100644
+index 000000000..864d6586e
+--- /dev/null
++++ b/packages/SystemUI/compose/core/src/com/android/compose/theme/PanelTheme.kt
+@@ -0,0 +1,188 @@
++/*
++ * Copyright (C) 2026 The LineageOS Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.compose.theme
++
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.ColorScheme
++import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Shapes
++import androidx.compose.material3.Typography
++import androidx.compose.material3.darkColorScheme
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.remember
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.font.FontFamily
++import androidx.compose.ui.unit.dp
++
++/** Design values for the custom Quick Settings panel. Change values here only. */
++object PanelDesign {
++    val background = Color(0xFF1A1B26)
++    val card = Color(0xFF24283C)
++    val accent = Color(0xFF7AA2F7)
++    val text = Color(0xFFA9B1D6)
++    val muted = Color(0xFF565F89)
++    val sliderTrack = Color(0xFF30354E)
++    val charging = Color(0xFF9ECE6A)
++    val volumePercent = Color(0xFFE8917A)
++    val onAccent = Color(0xFF1A1B26)
++
++    val cornerRadius = 0.dp
++    val fontFamily = FontFamily.Monospace
++}
++
++val PanelColorScheme: ColorScheme =
++    darkColorScheme(
++        primary = PanelDesign.accent,
++        onPrimary = PanelDesign.onAccent,
++        primaryContainer = PanelDesign.accent,
++        onPrimaryContainer = PanelDesign.onAccent,
++        secondary = PanelDesign.accent,
++        onSecondary = PanelDesign.onAccent,
++        secondaryContainer = PanelDesign.card,
++        onSecondaryContainer = PanelDesign.text,
++        tertiary = PanelDesign.accent,
++        onTertiary = PanelDesign.onAccent,
++        surface = PanelDesign.background,
++        onSurface = PanelDesign.text,
++        surfaceVariant = PanelDesign.card,
++        onSurfaceVariant = PanelDesign.muted,
++        background = PanelDesign.background,
++        onBackground = PanelDesign.text,
++        outline = PanelDesign.sliderTrack,
++        outlineVariant = PanelDesign.sliderTrack,
++        surfaceContainerLowest = PanelDesign.background,
++        surfaceContainerLow = PanelDesign.background,
++        surfaceContainer = PanelDesign.card,
++        surfaceContainerHigh = PanelDesign.card,
++        surfaceContainerHighest = PanelDesign.card,
++        surfaceBright = PanelDesign.card,
++        surfaceDim = PanelDesign.background,
++        inverseSurface = PanelDesign.text,
++        inverseOnSurface = PanelDesign.background,
++    )
++
++val PanelShapes: Shapes =
++    Shapes(
++        extraSmall   = RoundedCornerShape(0.dp),
++        small   = RoundedCornerShape(0.dp),
++        medium   = RoundedCornerShape(0.dp),
++        large   = RoundedCornerShape(0.dp),
++        extraLarge   = RoundedCornerShape(0.dp),
++    )
++
++@Composable
++fun PanelTheme(content: @Composable () -> Unit) {
++    val baseTypography = MaterialTheme.typography
++    val typography = remember(baseTypography) { baseTypography.monospace() }
++    val motionScheme = MaterialTheme.motionScheme
++    val android = LocalAndroidColorScheme.current
++    val panelAndroid =
++        remember(android) {
++            AndroidColorScheme(
++                primaryFixed = android.primaryFixed,
++                primaryFixedDim = android.primaryFixedDim,
++                onPrimaryFixed = android.onPrimaryFixed,
++                onPrimaryFixedVariant = android.onPrimaryFixedVariant,
++                secondaryFixed = android.secondaryFixed,
++                secondaryFixedDim = android.secondaryFixedDim,
++                onSecondaryFixed = android.onSecondaryFixed,
++                onSecondaryFixedVariant = android.onSecondaryFixedVariant,
++                tertiaryFixed = android.tertiaryFixed,
++                tertiaryFixedDim = android.tertiaryFixedDim,
++                onTertiaryFixed = android.onTertiaryFixed,
++                onTertiaryFixedVariant = android.onTertiaryFixedVariant,
++                brandA = android.brandA,
++                brandB = android.brandB,
++                brandC = android.brandC,
++                brandD = android.brandD,
++                clockHour = android.clockHour,
++                clockMinute = android.clockMinute,
++                clockSecond = android.clockSecond,
++                onShadeActive = android.onShadeActive,
++                onShadeActiveVariant = android.onShadeActiveVariant,
++                onShadeInactive = android.onShadeInactive,
++                onShadeInactiveVariant = android.onShadeInactiveVariant,
++                onThemeApp = android.onThemeApp,
++                overviewBackground = android.overviewBackground,
++                shadeActive = android.shadeActive,
++                shadeDisabled = android.shadeDisabled,
++                shadeInactive = android.shadeInactive,
++                themeApp = android.themeApp,
++                themeAppRing = android.themeAppRing,
++                themeNotif = android.themeNotif,
++                underSurface = android.underSurface,
++                weatherTemp = android.weatherTemp,
++                widgetBackground = android.widgetBackground,
++                surfaceEffect0 = PanelDesign.background,
++                surfaceEffect1 = PanelDesign.card,
++                surfaceEffect2 = PanelDesign.card,
++                surfaceEffect3 = PanelDesign.card,
++                surfaceEffect0Fallback = PanelDesign.card,
++            )
++        }
++
++    MaterialTheme(
++        colorScheme = PanelColorScheme,
++        typography = typography,
++        shapes = PanelShapes,
++        motionScheme = motionScheme,
++    ) {
++        CompositionLocalProvider(LocalAndroidColorScheme provides panelAndroid) { content() }
++    }
++}
++
++@OptIn(ExperimentalMaterial3ExpressiveApi::class)
++private fun Typography.monospace(): Typography {
++    val family = PanelDesign.fontFamily
++    return Typography(
++        displayLarge = displayLarge.mono(family),
++        displayMedium = displayMedium.mono(family),
++        displaySmall = displaySmall.mono(family),
++        headlineLarge = headlineLarge.mono(family),
++        headlineMedium = headlineMedium.mono(family),
++        headlineSmall = headlineSmall.mono(family),
++        titleLarge = titleLarge.mono(family),
++        titleMedium = titleMedium.mono(family),
++        titleSmall = titleSmall.mono(family),
++        bodyLarge = bodyLarge.mono(family),
++        bodyMedium = bodyMedium.mono(family),
++        bodySmall = bodySmall.mono(family),
++        labelLarge = labelLarge.mono(family),
++        labelMedium = labelMedium.mono(family),
++        labelSmall = labelSmall.mono(family),
++        displayLargeEmphasized = displayLargeEmphasized.mono(family),
++        displayMediumEmphasized = displayMediumEmphasized.mono(family),
++        displaySmallEmphasized = displaySmallEmphasized.mono(family),
++        headlineLargeEmphasized = headlineLargeEmphasized.mono(family),
++        headlineMediumEmphasized = headlineMediumEmphasized.mono(family),
++        headlineSmallEmphasized = headlineSmallEmphasized.mono(family),
++        titleLargeEmphasized = titleLargeEmphasized.mono(family),
++        titleMediumEmphasized = titleMediumEmphasized.mono(family),
++        titleSmallEmphasized = titleSmallEmphasized.mono(family),
++        bodyLargeEmphasized = bodyLargeEmphasized.mono(family),
++        bodyMediumEmphasized = bodyMediumEmphasized.mono(family),
++        bodySmallEmphasized = bodySmallEmphasized.mono(family),
++        labelLargeEmphasized = labelLargeEmphasized.mono(family),
++        labelMediumEmphasized = labelMediumEmphasized.mono(family),
++        labelSmallEmphasized = labelSmallEmphasized.mono(family),
++    )
++}
++
++private fun TextStyle.mono(family: FontFamily): TextStyle = copy(fontFamily = family)
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+index 2387695db..a769175b8 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+@@ -112,6 +112,8 @@ import com.android.compose.gesture.gesturesDisabled
+ import com.android.compose.modifiers.height
+ import com.android.compose.modifiers.padding
+ import com.android.compose.modifiers.thenIf
++import com.android.compose.theme.PanelDesign
++import com.android.compose.theme.PanelTheme
+ import com.android.compose.theme.PlatformTheme
+ import com.android.systemui.Dumpable
+ import com.android.systemui.Flags
+@@ -280,6 +282,7 @@ constructor(
+     private fun Content(modifier: Modifier = Modifier) {
+         PlatformTheme(isDarkTheme = if (notificationShadeBlur()) isSystemInDarkTheme() else true) {
+             ProvideShortcutHelperIndication(interactionsConfig = interactionsConfig()) {
++                PanelTheme {
+                 Box(
+                     modifier =
+                         modifier
+@@ -306,10 +309,11 @@ constructor(
+                             // ComposeView is made alpha 0, but touches are still being captured
+                             // by the composables.
+                             .thenIf(viewModel.showingMirror) { Modifier.gesturesDisabled() }
+-                            .background(Color.Magenta)
++                            .background(PanelDesign.background)
+                 ) {
+                     CollapsableQuickSettingsSTL()
+                 }
++                }
+             }
+         }
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/CommonTile.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/CommonTile.kt
+index 6db03f5f1..c515705bc 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/CommonTile.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/CommonTile.kt
+@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.LayoutDirection
+ import androidx.compose.ui.unit.dp
+ import com.android.compose.modifiers.size
+ import com.android.compose.modifiers.thenIf
++import com.android.compose.theme.PanelDesign
+ import com.android.compose.ui.graphics.painter.rememberDrawablePainter
+ import com.android.systemui.common.shared.model.Icon
+ import com.android.systemui.common.ui.compose.Icon
+@@ -413,12 +414,12 @@ object CommonTileDefaults {
+     val ActiveIconCornerRadius: Dp
+         @Composable
+         @ReadOnlyComposable
+-        get() = dimensionResource(id = R.dimen.common_tile_default_active_icon_corner_radius)
++        get() = PanelDesign.cornerRadius
+ 
+     val ActiveTileCornerRadius: Dp
+         @Composable
+         @ReadOnlyComposable
+-        get() = dimensionResource(id = R.dimen.common_tile_default_active_tile_corner_radius)
++        get() = PanelDesign.cornerRadius
+ 
+     val DualTargetEndPadding: Dp
+         @Composable
+@@ -428,12 +429,12 @@ object CommonTileDefaults {
+     val InactiveIconCornerRadius: Dp
+         @Composable
+         @ReadOnlyComposable
+-        get() = dimensionResource(id = R.dimen.common_tile_default_inactive_icon_corner_radius)
++        get() = PanelDesign.cornerRadius
+ 
+     val InactiveTileCornerRadius: Dp
+         @Composable
+         @ReadOnlyComposable
+-        get() = dimensionResource(id = R.dimen.common_tile_default_inactive_tile_corner_radius)
++        get() = PanelDesign.cornerRadius
+ 
+     /** Dimensions for focus rings with wide corners */
+     val TileDetailsEntryWideCornerRadius: Dp
+-- 
+2.43.0
+

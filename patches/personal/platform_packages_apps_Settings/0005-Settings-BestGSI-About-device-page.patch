@@ -1,0 +1,806 @@
+From 5474326a0b83bda2088a77434e66cf7e888ef805 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 12:48:43 +0800
+Subject: [PATCH] Settings: BestGSI About device page
+
+---
+ AndroidManifest.xml                           |   2 +-
+ res/drawable/bestgsi_banner.xml               |   5 +
+ res/drawable/bestgsi_button.xml               |  10 +
+ res/drawable/bestgsi_button_tonal.xml         |  10 +
+ res/drawable/bestgsi_card.xml                 |   5 +
+ res/drawable/bestgsi_progress.xml             |  17 ++
+ res/layout/bestgsi_about.xml                  | 124 +++++++++
+ res/values-night/bestgsi_colors.xml           |  11 +
+ res/values/bestgsi_colors.xml                 |  11 +
+ res/values/bestgsi_strings.xml                |  35 +++
+ res/values/bestgsi_styles.xml                 |  55 ++++
+ res/xml/my_device_info.xml                    |  18 --
+ res/xml/top_level_settings.xml                |   2 +-
+ res/xml/top_level_settings_expressive.xml     |   2 +-
+ .../top_level_settings_expressive_desktop.xml |   2 +-
+ .../core/gateway/SettingsGateway.java         |   2 +
+ .../aboutphone/MyDeviceInfoScreen.kt          |   2 -
+ .../bestgsi/BestGsiAboutFragment.java         | 240 ++++++++++++++++++
+ .../LineageVersionDetailPreference.kt         |   7 +-
+ ...eageVersionDetailPreferenceController.java |   4 +-
+ 20 files changed, 535 insertions(+), 29 deletions(-)
+ create mode 100644 res/drawable/bestgsi_banner.xml
+ create mode 100644 res/drawable/bestgsi_button.xml
+ create mode 100644 res/drawable/bestgsi_button_tonal.xml
+ create mode 100644 res/drawable/bestgsi_card.xml
+ create mode 100644 res/drawable/bestgsi_progress.xml
+ create mode 100644 res/layout/bestgsi_about.xml
+ create mode 100644 res/values-night/bestgsi_colors.xml
+ create mode 100644 res/values/bestgsi_colors.xml
+ create mode 100644 res/values/bestgsi_strings.xml
+ create mode 100644 res/values/bestgsi_styles.xml
+ create mode 100644 src/com/android/settings/deviceinfo/bestgsi/BestGsiAboutFragment.java
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index e45bc1b..71ee28b 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -1801,7 +1801,7 @@
+                 <category android:name="com.android.settings.SHORTCUT" />
+             </intent-filter>
+             <meta-data android:name="com.android.settings.FRAGMENT_CLASS"
+-                       android:value="com.android.settings.deviceinfo.aboutphone.MyDeviceInfoFragment" />
++                       android:value="com.android.settings.deviceinfo.bestgsi.BestGsiAboutFragment" />
+             <meta-data android:name="com.android.settings.HIGHLIGHT_MENU_KEY"
+                        android:value="@string/menu_key_about_device"/>
+             <meta-data android:name="com.android.settings.PRIMARY_PROFILE_CONTROLLED"
+diff --git a/res/drawable/bestgsi_banner.xml b/res/drawable/bestgsi_banner.xml
+new file mode 100644
+index 0000000..f5dbfa3
+--- /dev/null
++++ b/res/drawable/bestgsi_banner.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape xmlns:android="http://schemas.android.com/apk/res/android">
++    <solid android:color="@color/bestgsi_banner"/>
++    <corners android:radius="32dp"/>
++</shape>
+diff --git a/res/drawable/bestgsi_button.xml b/res/drawable/bestgsi_button.xml
+new file mode 100644
+index 0000000..cf2077d
+--- /dev/null
++++ b/res/drawable/bestgsi_button.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<ripple xmlns:android="http://schemas.android.com/apk/res/android"
++    android:color="?android:attr/colorControlHighlight">
++    <item>
++        <shape>
++            <solid android:color="@color/bestgsi_accent"/>
++            <corners android:radius="28dp"/>
++        </shape>
++    </item>
++</ripple>
+diff --git a/res/drawable/bestgsi_button_tonal.xml b/res/drawable/bestgsi_button_tonal.xml
+new file mode 100644
+index 0000000..47576aa
+--- /dev/null
++++ b/res/drawable/bestgsi_button_tonal.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<ripple xmlns:android="http://schemas.android.com/apk/res/android"
++    android:color="?android:attr/colorControlHighlight">
++    <item>
++        <shape>
++            <solid android:color="@color/bestgsi_banner"/>
++            <corners android:radius="28dp"/>
++        </shape>
++    </item>
++</ripple>
+diff --git a/res/drawable/bestgsi_card.xml b/res/drawable/bestgsi_card.xml
+new file mode 100644
+index 0000000..b813476
+--- /dev/null
++++ b/res/drawable/bestgsi_card.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape xmlns:android="http://schemas.android.com/apk/res/android">
++    <solid android:color="@color/bestgsi_card"/>
++    <corners android:radius="24dp"/>
++</shape>
+diff --git a/res/drawable/bestgsi_progress.xml b/res/drawable/bestgsi_progress.xml
+new file mode 100644
+index 0000000..8f6c495
+--- /dev/null
++++ b/res/drawable/bestgsi_progress.xml
+@@ -0,0 +1,17 @@
++<?xml version="1.0" encoding="utf-8"?>
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:id="@android:id/background">
++        <shape>
++    <solid android:color="@color/bestgsi_track"/>
++    <corners android:radius="8dp"/>
++</shape>
++    </item>
++    <item android:id="@android:id/progress">
++        <clip>
++            <shape>
++    <solid android:color="@color/bestgsi_accent"/>
++    <corners android:radius="8dp"/>
++</shape>
++        </clip>
++    </item>
++</layer-list>
+diff --git a/res/layout/bestgsi_about.xml b/res/layout/bestgsi_about.xml
+new file mode 100644
+index 0000000..8a35c96
+--- /dev/null
++++ b/res/layout/bestgsi_about.xml
+@@ -0,0 +1,124 @@
++<?xml version="1.0" encoding="utf-8"?>
++<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="match_parent"
++    android:layout_height="match_parent"
++    android:clipToPadding="false">
++
++    <LinearLayout
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:orientation="vertical"
++        android:paddingHorizontal="16dp"
++        android:paddingBottom="32dp">
++
++        <LinearLayout style="@style/BestGsiCard"
++            android:gravity="center_horizontal"
++            android:paddingVertical="32dp"
++            android:background="@drawable/bestgsi_banner">
++            <TextView
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:text="@string/bestgsi_name"
++                android:textSize="40sp"
++                android:textStyle="bold"
++                android:textColor="@color/bestgsi_on_banner"/>
++            <TextView
++                android:id="@+id/bestgsi_banner_summary"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="4dp"
++                android:gravity="center"
++                android:textSize="15sp"
++                android:textColor="@color/bestgsi_on_banner"/>
++        </LinearLayout>
++
++        <LinearLayout
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="12dp"
++            android:baselineAligned="false">
++            <LinearLayout style="@style/BestGsiTile" android:id="@+id/bestgsi_android_tile" android:clickable="true" android:focusable="true">
++                <TextView style="@style/BestGsiLabel" android:text="@string/bestgsi_android_title"/>
++                <TextView style="@style/BestGsiValue" android:id="@+id/bestgsi_android"/>
++            </LinearLayout>
++            <LinearLayout style="@style/BestGsiTile" android:layout_marginStart="12dp">
++                <TextView style="@style/BestGsiLabel" android:text="@string/bestgsi_version_title"/>
++                <TextView style="@style/BestGsiValue" android:id="@+id/bestgsi_version"/>
++            </LinearLayout>
++        </LinearLayout>
++
++        <LinearLayout
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="12dp"
++            android:baselineAligned="false">
++            <LinearLayout style="@style/BestGsiTile">
++                <TextView style="@style/BestGsiLabel" android:text="@string/bestgsi_device_name_title"/>
++                <TextView style="@style/BestGsiValue" android:id="@+id/bestgsi_device_name"/>
++            </LinearLayout>
++            <LinearLayout style="@style/BestGsiTile" android:layout_marginStart="12dp">
++                <TextView style="@style/BestGsiLabel" android:text="@string/bestgsi_uptime_title"/>
++                <TextView style="@style/BestGsiValue" android:id="@+id/bestgsi_uptime"/>
++            </LinearLayout>
++        </LinearLayout>
++
++        <LinearLayout style="@style/BestGsiCard">
++            <TextView style="@style/BestGsiLabel" android:text="@string/bestgsi_storage_title"/>
++            <TextView style="@style/BestGsiValue" android:id="@+id/bestgsi_storage"/>
++            <ProgressBar
++                android:id="@+id/bestgsi_storage_bar"
++                style="?android:attr/progressBarStyleHorizontal"
++                android:layout_width="match_parent"
++                android:layout_height="16dp"
++                android:layout_marginTop="12dp"
++                android:max="100"
++                android:progressDrawable="@drawable/bestgsi_progress"/>
++        </LinearLayout>
++
++        <LinearLayout style="@style/BestGsiCard">
++            <TextView style="@style/BestGsiLabel" android:text="@string/bestgsi_ram_title"/>
++            <TextView style="@style/BestGsiValue" android:id="@+id/bestgsi_ram"/>
++            <ProgressBar
++                android:id="@+id/bestgsi_ram_bar"
++                style="?android:attr/progressBarStyleHorizontal"
++                android:layout_width="match_parent"
++                android:layout_height="16dp"
++                android:layout_marginTop="12dp"
++                android:max="100"
++                android:progressDrawable="@drawable/bestgsi_progress"/>
++        </LinearLayout>
++
++        <LinearLayout style="@style/BestGsiCard">
++            <TextView style="@style/BestGsiHeading" android:text="@string/bestgsi_software_title"/>
++            <TextView style="@style/BestGsiLabel" android:id="@+id/bestgsi_patch_label" android:text="@string/bestgsi_patch_title"/>
++            <TextView style="@style/BestGsiDetail" android:id="@+id/bestgsi_patch"/>
++            <TextView style="@style/BestGsiLabel" android:id="@+id/bestgsi_vendor_patch_label" android:text="@string/bestgsi_vendor_patch_title"/>
++            <TextView style="@style/BestGsiDetail" android:id="@+id/bestgsi_vendor_patch"/>
++            <TextView style="@style/BestGsiLabel" android:id="@+id/bestgsi_module_label" android:text="@string/bestgsi_module_title"/>
++            <TextView style="@style/BestGsiDetail" android:id="@+id/bestgsi_module"/>
++            <TextView style="@style/BestGsiLabel" android:id="@+id/bestgsi_baseband_label" android:text="@string/bestgsi_baseband_title"/>
++            <TextView style="@style/BestGsiDetail" android:id="@+id/bestgsi_baseband"/>
++            <TextView style="@style/BestGsiLabel" android:id="@+id/bestgsi_kernel_label" android:text="@string/bestgsi_kernel_title"/>
++            <TextView style="@style/BestGsiDetail" android:id="@+id/bestgsi_kernel"/>
++            <TextView style="@style/BestGsiLabel" android:id="@+id/bestgsi_build_date_label" android:text="@string/bestgsi_build_date_title"/>
++            <TextView style="@style/BestGsiDetail" android:id="@+id/bestgsi_build_date"/>
++            <TextView style="@style/BestGsiLabel" android:id="@+id/bestgsi_build_number_label" android:text="@string/bestgsi_build_number_title"/>
++            <TextView style="@style/BestGsiDetail" android:id="@+id/bestgsi_build_number"/>
++        </LinearLayout>
++
++        <LinearLayout style="@style/BestGsiCard">
++            <TextView style="@style/BestGsiHeading" android:text="@string/bestgsi_hardware_title"/>
++            <TextView style="@style/BestGsiLabel" android:id="@+id/bestgsi_model_label" android:text="@string/bestgsi_model_title"/>
++            <TextView style="@style/BestGsiDetail" android:id="@+id/bestgsi_model"/>
++            <TextView style="@style/BestGsiLabel" android:id="@+id/bestgsi_codename_label" android:text="@string/bestgsi_codename_title"/>
++            <TextView style="@style/BestGsiDetail" android:id="@+id/bestgsi_codename"/>
++            <TextView style="@style/BestGsiLabel" android:id="@+id/bestgsi_processor_label" android:text="@string/bestgsi_processor_title"/>
++            <TextView style="@style/BestGsiDetail" android:id="@+id/bestgsi_processor"/>
++        </LinearLayout>
++
++        <TextView style="@style/BestGsiButton" android:id="@+id/bestgsi_repo" android:text="@string/bestgsi_repo_button"/>
++        <TextView style="@style/BestGsiButton" android:id="@+id/bestgsi_developer" android:text="@string/bestgsi_developer_button"/>
++        <TextView style="@style/BestGsiButton" android:id="@+id/bestgsi_telegram" android:text="@string/bestgsi_telegram_button"/>
++        <TextView style="@style/BestGsiButton" android:id="@+id/bestgsi_more" android:text="@string/bestgsi_more_button" android:background="@drawable/bestgsi_button_tonal" android:textColor="@color/bestgsi_on_banner"/>
++    </LinearLayout>
++</androidx.core.widget.NestedScrollView>
+diff --git a/res/values-night/bestgsi_colors.xml b/res/values-night/bestgsi_colors.xml
+new file mode 100644
+index 0000000..783195a
+--- /dev/null
++++ b/res/values-night/bestgsi_colors.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <color name="bestgsi_card">@android:color/system_surface_bright_dark</color>
++    <color name="bestgsi_banner">@android:color/system_primary_container_dark</color>
++    <color name="bestgsi_on_banner">@android:color/system_on_primary_container_dark</color>
++    <color name="bestgsi_accent">@android:color/system_primary_dark</color>
++    <color name="bestgsi_on_accent">@android:color/system_on_primary_dark</color>
++    <color name="bestgsi_text">@android:color/system_on_surface_dark</color>
++    <color name="bestgsi_subtext">@android:color/system_on_surface_variant_dark</color>
++    <color name="bestgsi_track">@android:color/system_surface_container_highest_dark</color>
++</resources>
+diff --git a/res/values/bestgsi_colors.xml b/res/values/bestgsi_colors.xml
+new file mode 100644
+index 0000000..738526c
+--- /dev/null
++++ b/res/values/bestgsi_colors.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <color name="bestgsi_card">@android:color/system_surface_bright_light</color>
++    <color name="bestgsi_banner">@android:color/system_primary_container_light</color>
++    <color name="bestgsi_on_banner">@android:color/system_on_primary_container_light</color>
++    <color name="bestgsi_accent">@android:color/system_primary_light</color>
++    <color name="bestgsi_on_accent">@android:color/system_on_primary_light</color>
++    <color name="bestgsi_text">@android:color/system_on_surface_light</color>
++    <color name="bestgsi_subtext">@android:color/system_on_surface_variant_light</color>
++    <color name="bestgsi_track">@android:color/system_surface_container_highest_light</color>
++</resources>
+diff --git a/res/values/bestgsi_strings.xml b/res/values/bestgsi_strings.xml
+new file mode 100644
+index 0000000..82363c5
+--- /dev/null
++++ b/res/values/bestgsi_strings.xml
+@@ -0,0 +1,35 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <!-- BestGSI: put your own links here -->
++    <string name="bestgsi_link_repo" translatable="false">https://github.com/amintum/BestGSI</string>
++    <string name="bestgsi_link_developer" translatable="false">https://github.com/amintum</string>
++    <string name="bestgsi_link_telegram" translatable="false">https://t.me/amintumgsibuilds</string>
++
++    <string name="bestgsi_version_default" translatable="false">17.0</string>
++
++    <string name="bestgsi_name" translatable="false">BestGSI</string>
++    <string name="bestgsi_version_title" translatable="false">BestGSI version</string>
++    <string name="bestgsi_android_title" translatable="false">Android version</string>
++    <string name="bestgsi_device_name_title" translatable="false">Device name</string>
++    <string name="bestgsi_uptime_title" translatable="false">Uptime</string>
++    <string name="bestgsi_storage_title" translatable="false">Storage used</string>
++    <string name="bestgsi_ram_title" translatable="false">RAM used</string>
++    <string name="bestgsi_usage" translatable="false">%1$s of %2$s (%3$d%%)</string>
++    <string name="bestgsi_software_title" translatable="false">Software</string>
++    <string name="bestgsi_hardware_title" translatable="false">Device</string>
++    <string name="bestgsi_patch_title" translatable="false">Security patch</string>
++    <string name="bestgsi_vendor_patch_title" translatable="false">Vendor security patch</string>
++    <string name="bestgsi_module_title" translatable="false">Google Play system update</string>
++    <string name="bestgsi_baseband_title" translatable="false">Baseband version</string>
++    <string name="bestgsi_kernel_title" translatable="false">Kernel version</string>
++    <string name="bestgsi_build_date_title" translatable="false">Build date</string>
++    <string name="bestgsi_build_number_title" translatable="false">Build number</string>
++    <string name="bestgsi_model_title" translatable="false">Model</string>
++    <string name="bestgsi_codename_title" translatable="false">Codename</string>
++    <string name="bestgsi_processor_title" translatable="false">Processor</string>
++    <string name="bestgsi_repo_button" translatable="false">BestGSI on GitHub</string>
++    <string name="bestgsi_developer_button" translatable="false">Developer profile</string>
++    <string name="bestgsi_telegram_button" translatable="false">Telegram</string>
++    <string name="bestgsi_more_button" translatable="false">More details</string>
++    <string name="bestgsi_link_missing" translatable="false">Link not set yet</string>
++</resources>
+diff --git a/res/values/bestgsi_styles.xml b/res/values/bestgsi_styles.xml
+new file mode 100644
+index 0000000..2646398
+--- /dev/null
++++ b/res/values/bestgsi_styles.xml
+@@ -0,0 +1,55 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <style name="BestGsiCard">
++        <item name="android:layout_width">match_parent</item>
++        <item name="android:layout_height">wrap_content</item>
++        <item name="android:layout_marginTop">12dp</item>
++        <item name="android:orientation">vertical</item>
++        <item name="android:padding">20dp</item>
++        <item name="android:background">@drawable/bestgsi_card</item>
++    </style>
++    <style name="BestGsiTile">
++        <item name="android:layout_width">0dp</item>
++        <item name="android:layout_height">match_parent</item>
++        <item name="android:layout_weight">1</item>
++        <item name="android:minHeight">104dp</item>
++        <item name="android:orientation">vertical</item>
++        <item name="android:padding">16dp</item>
++        <item name="android:background">@drawable/bestgsi_card</item>
++    </style>
++    <style name="BestGsiLabel">
++        <item name="android:layout_width">wrap_content</item>
++        <item name="android:layout_height">wrap_content</item>
++        <item name="android:textSize">13sp</item>
++        <item name="android:textColor">@color/bestgsi_subtext</item>
++    </style>
++    <style name="BestGsiValue">
++        <item name="android:layout_width">wrap_content</item>
++        <item name="android:layout_height">wrap_content</item>
++        <item name="android:layout_marginTop">4dp</item>
++        <item name="android:textSize">20sp</item>
++        <item name="android:textStyle">bold</item>
++        <item name="android:textColor">@color/bestgsi_text</item>
++    </style>
++    <style name="BestGsiDetail" parent="BestGsiValue">
++        <item name="android:textSize">15sp</item>
++        <item name="android:textStyle">normal</item>
++        <item name="android:textIsSelectable">true</item>
++        <item name="android:layout_marginBottom">12dp</item>
++    </style>
++    <style name="BestGsiHeading" parent="BestGsiValue">
++        <item name="android:layout_marginBottom">16dp</item>
++    </style>
++    <style name="BestGsiButton">
++        <item name="android:layout_width">match_parent</item>
++        <item name="android:layout_height">56dp</item>
++        <item name="android:layout_marginTop">10dp</item>
++        <item name="android:gravity">center</item>
++        <item name="android:textSize">16sp</item>
++        <item name="android:textStyle">bold</item>
++        <item name="android:textColor">@color/bestgsi_on_accent</item>
++        <item name="android:background">@drawable/bestgsi_button</item>
++        <item name="android:clickable">true</item>
++        <item name="android:focusable">true</item>
++    </style>
++</resources>
+diff --git a/res/xml/my_device_info.xml b/res/xml/my_device_info.xml
+index 9148a9d..f6e8cf9 100644
+--- a/res/xml/my_device_info.xml
++++ b/res/xml/my_device_info.xml
+@@ -135,24 +135,6 @@
+             settings:enableCopying="true"
+             settings:isPreferenceVisible="@bool/config_show_sim_info"
+             settings:controller="com.android.settings.deviceinfo.imei.ImeiInfoPreferenceController"/>
+-
+-        <!-- Android version -->
+-        <Preference
+-            android:key="firmware_version"
+-            android:order="42"
+-            android:title="@string/firmware_version"
+-            android:summary="@string/summary_placeholder"
+-            android:fragment="com.android.settings.deviceinfo.firmwareversion.FirmwareVersionSettings"
+-            settings:controller="com.android.settings.deviceinfo.firmwareversion.FirmwareVersionPreferenceController"/>
+-
+-        <!-- Lineage version -->
+-        <Preference
+-            android:key="lineage_os_version"
+-            android:order="43"
+-            android:title="@*lineageos.platform:string/lineage_version"
+-            android:summary="@string/summary_placeholder"
+-            settings:enableCopying="true"
+-            settings:controller="com.android.settings.deviceinfo.firmwareversion.LineageVersionDetailPreferenceController"/>
+     </PreferenceCategory>
+ 
+     <PreferenceCategory
+diff --git a/res/xml/top_level_settings.xml b/res/xml/top_level_settings.xml
+index 93f4c9f..f4638a2 100644
+--- a/res/xml/top_level_settings.xml
++++ b/res/xml/top_level_settings.xml
+@@ -156,7 +156,7 @@
+             settings:highlightableMenuKey="@string/menu_key_system"/>
+ 
+         <com.android.settings.widget.HomepagePreference
+-            android:fragment="com.android.settings.deviceinfo.aboutphone.MyDeviceInfoFragment"
++            android:fragment="com.android.settings.deviceinfo.bestgsi.BestGsiAboutFragment"
+             android:icon="@drawable/ic_settings_about_device_filled"
+             android:key="top_level_about_device"
+             android:order="-10"
+diff --git a/res/xml/top_level_settings_expressive.xml b/res/xml/top_level_settings_expressive.xml
+index 818c59b..87cd528 100644
+--- a/res/xml/top_level_settings_expressive.xml
++++ b/res/xml/top_level_settings_expressive.xml
+@@ -148,7 +148,7 @@
+             settings:highlightableMenuKey="@string/menu_key_system"/>
+ 
+         <com.android.settings.widget.HomepagePreference
+-            android:fragment="com.android.settings.deviceinfo.aboutphone.MyDeviceInfoFragment"
++            android:fragment="com.android.settings.deviceinfo.bestgsi.BestGsiAboutFragment"
+             android:icon="@drawable/ic_homepage_about"
+             android:key="top_level_about_device"
+             android:order="-10"
+diff --git a/res/xml/top_level_settings_expressive_desktop.xml b/res/xml/top_level_settings_expressive_desktop.xml
+index 16335e2..b0cdbe8 100644
+--- a/res/xml/top_level_settings_expressive_desktop.xml
++++ b/res/xml/top_level_settings_expressive_desktop.xml
+@@ -147,7 +147,7 @@
+             settings:highlightableMenuKey="@string/menu_key_system"/>
+ 
+         <com.android.settings.widget.HomepagePreference
+-            android:fragment="com.android.settings.deviceinfo.aboutphone.MyDeviceInfoFragment"
++            android:fragment="com.android.settings.deviceinfo.bestgsi.BestGsiAboutFragment"
+             android:icon="@drawable/ic_homepage_about"
+             android:key="top_level_about_device"
+             android:order="-10"
+diff --git a/src/com/android/settings/core/gateway/SettingsGateway.java b/src/com/android/settings/core/gateway/SettingsGateway.java
+index 2a05a30..e2aa38c 100644
+--- a/src/com/android/settings/core/gateway/SettingsGateway.java
++++ b/src/com/android/settings/core/gateway/SettingsGateway.java
+@@ -103,6 +103,7 @@ import com.android.settings.deviceinfo.PrivateVolumeForget;
+ import com.android.settings.deviceinfo.PublicVolumeSettings;
+ import com.android.settings.deviceinfo.StorageDashboardFragment;
+ import com.android.settings.deviceinfo.aboutphone.MyDeviceInfoFragment;
++import com.android.settings.deviceinfo.bestgsi.BestGsiAboutFragment;
+ import com.android.settings.deviceinfo.batteryinfo.BatteryInfoFragment;
+ import com.android.settings.deviceinfo.firmwareversion.FirmwareVersionSettings;
+ import com.android.settings.deviceinfo.legal.ModuleLicensesDashboard;
+@@ -258,6 +259,7 @@ public class SettingsGateway {
+             UserDictionarySettings.class.getName(),
+             DisplaySettings.class.getName(),
+             MyDeviceInfoFragment.class.getName(),
++            BestGsiAboutFragment.class.getName(),
+             ModuleLicensesDashboard.class.getName(),
+             ManageApplications.class.getName(),
+             AppStorageSettings.class.getName(),
+diff --git a/src/com/android/settings/deviceinfo/aboutphone/MyDeviceInfoScreen.kt b/src/com/android/settings/deviceinfo/aboutphone/MyDeviceInfoScreen.kt
+index 6098b9c..f83c55c 100644
+--- a/src/com/android/settings/deviceinfo/aboutphone/MyDeviceInfoScreen.kt
++++ b/src/com/android/settings/deviceinfo/aboutphone/MyDeviceInfoScreen.kt
+@@ -25,7 +25,6 @@ import androidx.fragment.app.Fragment
+ import com.android.settings.R
+ import com.android.settings.Settings.MyDeviceInfoActivity
+ import com.android.settings.core.PreferenceScreenMixin
+-import com.android.settings.deviceinfo.firmwareversion.FirmwareVersionScreen
+ import com.android.settings.deviceinfo.hardwareinfo.HardwareInfoScreen
+ import com.android.settings.deviceinfo.imei.ImeiPreference
+ import com.android.settings.deviceinfo.imei.getImeiList
+@@ -100,7 +99,6 @@ open class MyDeviceInfoScreen :
+                     for (i in 0 until activeModemCount) {
+                         +ImeiPreference(context, i, activeModemCount, imeiList) order (i + 33)
+                     }
+-                    +FirmwareVersionScreen.KEY order 42
+                 }
+         }
+ 
+diff --git a/src/com/android/settings/deviceinfo/bestgsi/BestGsiAboutFragment.java b/src/com/android/settings/deviceinfo/bestgsi/BestGsiAboutFragment.java
+new file mode 100644
+index 0000000..32bf92e
+--- /dev/null
++++ b/src/com/android/settings/deviceinfo/bestgsi/BestGsiAboutFragment.java
+@@ -0,0 +1,240 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.deviceinfo.bestgsi;
++
++import android.app.ActivityManager;
++import android.app.settings.SettingsEnums;
++import android.app.usage.StorageStatsManager;
++import android.content.ActivityNotFoundException;
++import android.content.Context;
++import android.content.Intent;
++import android.net.Uri;
++import android.os.Build;
++import android.os.Bundle;
++import android.os.Handler;
++import android.os.Looper;
++import android.os.SystemClock;
++import android.os.SystemProperties;
++import android.os.UserManager;
++import android.os.storage.StorageManager;
++import android.provider.Settings;
++import android.text.TextUtils;
++import android.text.format.DateUtils;
++import android.text.format.Formatter;
++import android.util.Log;
++import android.view.LayoutInflater;
++import android.view.View;
++import android.view.ViewGroup;
++import android.widget.ProgressBar;
++import android.widget.TextView;
++import android.widget.Toast;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++
++import com.android.settings.R;
++import com.android.settings.core.InstrumentedFragment;
++import com.android.settings.core.SubSettingLauncher;
++import com.android.settings.deviceinfo.aboutphone.MyDeviceInfoFragment;
++import com.android.settings.deviceinfo.firmwareversion.MainlineModuleVersionPreferenceController;
++import com.android.settingslib.DeviceInfoUtils;
++
++import java.io.IOException;
++
++/** Single page "About phone" dashboard for BestGSI. */
++public class BestGsiAboutFragment extends InstrumentedFragment {
++
++    private static final String TAG = "BestGsiAbout";
++    private static final String VERSION_PROPERTY = "ro.bestgsi.version";
++    private static final long REFRESH_MS = 1000;
++    private static final int EGG_TAPS = 3;
++    private static final long EGG_WINDOW_MS = 500;
++
++    private final Handler mHandler = new Handler(Looper.getMainLooper());
++    private final long[] mHits = new long[EGG_TAPS];
++    private View mRoot;
++
++    private final Runnable mRefresh = new Runnable() {
++        @Override
++        public void run() {
++            updateUptime();
++            updateRam();
++            mHandler.postDelayed(this, REFRESH_MS);
++        }
++    };
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.DEVICEINFO;
++    }
++
++    @Override
++    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
++            @Nullable Bundle savedInstanceState) {
++        mRoot = inflater.inflate(R.layout.bestgsi_about, container, false);
++        requireActivity().setTitle(R.string.about_settings);
++
++        bindSoftware();
++        bindHardware();
++
++        bindLink(R.id.bestgsi_repo, R.string.bestgsi_link_repo);
++        bindLink(R.id.bestgsi_developer, R.string.bestgsi_link_developer);
++        bindLink(R.id.bestgsi_telegram, R.string.bestgsi_link_telegram);
++        mRoot.findViewById(R.id.bestgsi_android_tile).setOnClickListener(v -> onAndroidTapped());
++        mRoot.findViewById(R.id.bestgsi_more).setOnClickListener(v ->
++                new SubSettingLauncher(requireContext())
++                        .setDestination(MyDeviceInfoFragment.class.getName())
++                        .setTitleRes(R.string.bestgsi_more_button)
++                        .setSourceMetricsCategory(getMetricsCategory())
++                        .launch());
++        return mRoot;
++    }
++
++    @Override
++    public void onResume() {
++        super.onResume();
++        updateDeviceName();
++        updateStorage();
++        mHandler.post(mRefresh);
++    }
++
++    @Override
++    public void onPause() {
++        mHandler.removeCallbacks(mRefresh);
++        super.onPause();
++    }
++
++    @Override
++    public void onDestroyView() {
++        mRoot = null;
++        super.onDestroyView();
++    }
++
++    private void bindSoftware() {
++        final Context context = requireContext();
++        setText(R.id.bestgsi_android, Build.VERSION.RELEASE_OR_PREVIEW_DISPLAY);
++        setText(R.id.bestgsi_version, SystemProperties.get(VERSION_PROPERTY,
++                getString(R.string.bestgsi_version_default)));
++        setDetail(R.id.bestgsi_patch, R.id.bestgsi_patch_label,
++                DeviceInfoUtils.getSecurityPatch());
++        String vendorPatch = SystemProperties.get("ro.vendor.build.security_patch");
++        if (TextUtils.isEmpty(vendorPatch)) {
++            vendorPatch = SystemProperties.get("ro.lineage.build.vendor_security_patch");
++        }
++        setDetail(R.id.bestgsi_vendor_patch, R.id.bestgsi_vendor_patch_label, vendorPatch);
++        setDetail(R.id.bestgsi_module, R.id.bestgsi_module_label,
++                new MainlineModuleVersionPreferenceController(context, "bestgsi_module")
++                        .getSummary());
++        setDetail(R.id.bestgsi_baseband, R.id.bestgsi_baseband_label, Build.getRadioVersion());
++        setDetail(R.id.bestgsi_kernel, R.id.bestgsi_kernel_label,
++                DeviceInfoUtils.getFormattedKernelVersion(context));
++        setDetail(R.id.bestgsi_build_date, R.id.bestgsi_build_date_label,
++                SystemProperties.get("ro.build.date"));
++        setDetail(R.id.bestgsi_build_number, R.id.bestgsi_build_number_label, Build.DISPLAY);
++    }
++
++    private void bindHardware() {
++        // On a GSI the system image reports generic names, so ask the vendor partition first.
++        setDetail(R.id.bestgsi_model, R.id.bestgsi_model_label,
++                SystemProperties.get("ro.product.vendor.model", Build.MODEL));
++        setDetail(R.id.bestgsi_codename, R.id.bestgsi_codename_label,
++                SystemProperties.get("ro.product.vendor.device", Build.DEVICE));
++        setDetail(R.id.bestgsi_processor, R.id.bestgsi_processor_label,
++                Build.UNKNOWN.equals(Build.SOC_MODEL) ? Build.HARDWARE : Build.SOC_MODEL);
++    }
++
++    private void updateDeviceName() {
++        String name = Settings.Global.getString(requireContext().getContentResolver(),
++                Settings.Global.DEVICE_NAME);
++        if (TextUtils.isEmpty(name)) {
++            name = Build.MODEL;
++        }
++        setText(R.id.bestgsi_device_name, name);
++        setText(R.id.bestgsi_banner_summary, "Android "
++                + Build.VERSION.RELEASE_OR_PREVIEW_DISPLAY + "  \u2022  " + name);
++    }
++
++    private void updateUptime() {
++        setText(R.id.bestgsi_uptime,
++                DateUtils.formatElapsedTime(SystemClock.elapsedRealtime() / 1000));
++    }
++
++    private void updateRam() {
++        final ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
++        requireContext().getSystemService(ActivityManager.class).getMemoryInfo(info);
++        setUsage(R.id.bestgsi_ram, R.id.bestgsi_ram_bar,
++                info.totalMem - info.availMem, info.totalMem);
++    }
++
++    private void updateStorage() {
++        final StorageStatsManager stats =
++                requireContext().getSystemService(StorageStatsManager.class);
++        try {
++            final long total = stats.getTotalBytes(StorageManager.UUID_DEFAULT);
++            final long free = stats.getFreeBytes(StorageManager.UUID_DEFAULT);
++            setUsage(R.id.bestgsi_storage, R.id.bestgsi_storage_bar, total - free, total);
++        } catch (IOException e) {
++            Log.w(TAG, "Cannot read storage stats", e);
++            setText(R.id.bestgsi_storage, getString(R.string.unknown));
++        }
++    }
++
++    private void setUsage(int textId, int barId, long used, long total) {
++        final Context context = requireContext();
++        final int percent = total > 0 ? (int) (used * 100 / total) : 0;
++        setText(textId, getString(R.string.bestgsi_usage,
++                Formatter.formatShortFileSize(context, used),
++                Formatter.formatShortFileSize(context, total), percent));
++        ((ProgressBar) mRoot.findViewById(barId)).setProgress(percent);
++    }
++
++    private void setText(int id, CharSequence text) {
++        ((TextView) mRoot.findViewById(id)).setText(text);
++    }
++
++    /** Shows a detail row, or hides it when the device has no value for it. */
++    private void setDetail(int id, int labelId, CharSequence value) {
++        final int visibility = TextUtils.isEmpty(value) ? View.GONE : View.VISIBLE;
++        mRoot.findViewById(id).setVisibility(visibility);
++        mRoot.findViewById(labelId).setVisibility(visibility);
++        setText(id, value);
++    }
++
++    private void bindLink(int viewId, int urlRes) {
++        mRoot.findViewById(viewId).setOnClickListener(v -> {
++            final String url = getString(urlRes);
++            if (!url.contains("YOUR_")) {
++                try {
++                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
++                    return;
++                } catch (ActivityNotFoundException e) {
++                    Log.w(TAG, "No app can open " + url, e);
++                }
++            }
++            Toast.makeText(requireContext(),
++                    url.contains("YOUR_") ? getString(R.string.bestgsi_link_missing) : url,
++                    Toast.LENGTH_LONG).show();
++        });
++    }
++
++    /** Three quick taps on the Android tile open the Android easter egg. */
++    private void onAndroidTapped() {
++        System.arraycopy(mHits, 1, mHits, 0, mHits.length - 1);
++        mHits[mHits.length - 1] = SystemClock.uptimeMillis();
++        if (mHits[0] < SystemClock.uptimeMillis() - EGG_WINDOW_MS) {
++            return;
++        }
++        final UserManager userManager = requireContext().getSystemService(UserManager.class);
++        if (userManager.hasUserRestriction(UserManager.DISALLOW_FUN)) {
++            return;
++        }
++        try {
++            startActivity(new Intent(Intent.ACTION_MAIN).setClassName(
++                    "android", "com.android.internal.app.PlatLogoActivity"));
++        } catch (ActivityNotFoundException e) {
++            Log.w(TAG, "No easter egg", e);
++        }
++    }
++}
+diff --git a/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreference.kt b/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreference.kt
+index 9132070..47434a5 100644
+--- a/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreference.kt
++++ b/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreference.kt
+@@ -47,7 +47,7 @@ class LineageVersionDetailPreference :
+         get() = R.string.os_firmware_version_purpose
+ 
+     override val title: Int
+-        get() = org.lineageos.platform.internal.R.string.lineage_version
++        get() = R.string.bestgsi_version_title
+ 
+     override val indexable
+         get() = false
+@@ -66,7 +66,8 @@ class LineageVersionDetailPreference :
+     }
+ 
+     override fun getSummary(context: Context): CharSequence =
+-        SystemProperties.get(LINEAGE_VERSION_PROPERTY, context.getString(R.string.unknown));
++        SystemProperties.get(
++            LINEAGE_VERSION_PROPERTY, context.getString(R.string.bestgsi_version_default))
+ 
+     // return true swallows the click event, while return false will start the intent
+     override fun onPreferenceClick(preference: Preference): Boolean {
+@@ -105,7 +106,7 @@ class LineageVersionDetailPreference :
+         const val ACTIVITY_TRIGGER_COUNT = 3
+         const val DELAY_TIMER_MILLIS = 500L
+ 
+-        const val LINEAGE_VERSION_PROPERTY: String = "ro.lineage.version"
++        const val LINEAGE_VERSION_PROPERTY: String = "ro.bestgsi.version"
+ 
+         const val PLATLOGO_PACKAGE_NAME: String = "org.lineageos.lineageparts"
+         const val PLATLOGO_ACTIVITY_CLASS: String = PLATLOGO_PACKAGE_NAME + ".logo.PlatLogoActivity"
+diff --git a/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreferenceController.java b/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreferenceController.java
+index b98ab96..797f7d5 100644
+--- a/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreferenceController.java
++++ b/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreferenceController.java
+@@ -42,7 +42,7 @@ public class LineageVersionDetailPreferenceController extends BasePreferenceCont
+     private static final int DELAY_TIMER_MILLIS = 500;
+     private static final int ACTIVITY_TRIGGER_COUNT = 3;
+ 
+-    private static final String KEY_LINEAGE_VERSION_PROP = "ro.lineage.version";
++    private static final String KEY_LINEAGE_VERSION_PROP = "ro.bestgsi.version";
+ 
+     private static final String PLATLOGO_PACKAGE_NAME = "org.lineageos.lineageparts";
+     private static final String PLATLOGO_ACTIVITY_CLASS =
+@@ -78,7 +78,7 @@ public class LineageVersionDetailPreferenceController extends BasePreferenceCont
+     @Override
+     public CharSequence getSummary() {
+         return SystemProperties.get(KEY_LINEAGE_VERSION_PROP,
+-                mContext.getString(R.string.unknown));
++                mContext.getString(R.string.bestgsi_version_default));
+     }
+ 
+     @Override
+-- 
+2.43.0
+

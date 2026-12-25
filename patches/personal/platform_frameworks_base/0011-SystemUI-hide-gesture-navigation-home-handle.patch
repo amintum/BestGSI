@@ -1,0 +1,27 @@
+From c14c061032a76b3b29dee7dc54877834e8b1493a Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 17:20:57 +0500
+Subject: [PATCH] SystemUI: hide gesture navigation home handle
+
+---
+ packages/SystemUI/res/values/colors.xml | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/packages/SystemUI/res/values/colors.xml b/packages/SystemUI/res/values/colors.xml
+index 49e2bebed..aeab65aad 100644
+--- a/packages/SystemUI/res/values/colors.xml
++++ b/packages/SystemUI/res/values/colors.xml
+@@ -112,8 +112,8 @@
+     <!-- The color of the navigation bar icons. Need to be in sync with ic_sysbar_* -->
+     <color name="navigation_bar_icon_color">#E5FFFFFF</color>
+ 
+-    <color name="navigation_bar_home_handle_light_color">#EBffffff</color>
+-    <color name="navigation_bar_home_handle_dark_color">#99000000</color>
++    <color name="navigation_bar_home_handle_light_color">#00000000</color>
++    <color name="navigation_bar_home_handle_dark_color">#00000000</color>
+ 
+     <!-- The shadow color for light navigation bar icons. -->
+     <color name="nav_key_button_shadow_color">#30000000</color>
+-- 
+2.43.0
+

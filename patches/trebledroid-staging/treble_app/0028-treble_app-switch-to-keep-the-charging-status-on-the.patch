@@ -1,0 +1,70 @@
+From 29c5ed4e07d2afaced65ee241be7071dd493d7d7 Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 11:57:35 +0100
+Subject: [PATCH] treble_app: switch to keep the charging status on the lock
+ screen
+
+Misc > User interface gets "Keep the charging status on the lock
+screen", on by default. It sets persist.sys.phh.keyguard_charging_pin,
+which SystemUI reads to keep the charging line on screen while the
+phone charges instead of rotating it with the owner info.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/src/main/java/me/phh/treble/app/Misc.kt         | 6 ++++++
+ app/src/main/java/me/phh/treble/app/MiscSettings.kt | 1 +
+ app/src/main/res/xml/pref_misc.xml                  | 5 +++++
+ 3 files changed, 12 insertions(+)
+
+diff --git a/app/src/main/java/me/phh/treble/app/Misc.kt b/app/src/main/java/me/phh/treble/app/Misc.kt
+index e5883c1..f01e694 100644
+--- a/app/src/main/java/me/phh/treble/app/Misc.kt
++++ b/app/src/main/java/me/phh/treble/app/Misc.kt
+@@ -462,6 +462,11 @@ object Misc: EntryStartup {
+                 val value = sp.getBoolean(key, true)
+                 SystemProperties.set("persist.sys.phh.keyguard_charging_details", if (value) "true" else "false")
+             }
++            MiscSettings.keyguardChargingPin -> {
++                // SystemUI reads it on the next lock screen battery update
++                val value = sp.getBoolean(key, true)
++                SystemProperties.set("persist.sys.phh.keyguard_charging_pin", if (value) "true" else "false")
++            }
+         }
+     }
+ 
+@@ -483,6 +488,7 @@ object Misc: EntryStartup {
+             sp.edit().putBoolean(MiscSettings.headsetFix, HuaweiSettings.enabled()).commit()
+         sp.edit().putBoolean(MiscSettings.sysbta, SystemProperties.getBoolean("persist.bluetooth.system_audio_hal.enabled", false)).apply()
+         sp.edit().putBoolean(MiscSettings.keyguardChargingDetails, SystemProperties.getBoolean("persist.sys.phh.keyguard_charging_details", true)).apply()
++        sp.edit().putBoolean(MiscSettings.keyguardChargingPin, SystemProperties.getBoolean("persist.sys.phh.keyguard_charging_pin", true)).apply()
+         sp.edit().putBoolean(MiscSettings.trustPhhKey, SystemProperties.getBoolean("persist.sys.phh.trust_phh_key", true)).apply()
+         sp.edit().putBoolean(MiscSettings.trustLangsdorffKey, SystemProperties.getBoolean("persist.sys.phh.trust_langsdorff_key", true)).apply()
+         spListener.onSharedPreferenceChanged(sp, MiscSettings.headsetFix)
+diff --git a/app/src/main/java/me/phh/treble/app/MiscSettings.kt b/app/src/main/java/me/phh/treble/app/MiscSettings.kt
+index 0f9cfa6..3378168 100644
+--- a/app/src/main/java/me/phh/treble/app/MiscSettings.kt
++++ b/app/src/main/java/me/phh/treble/app/MiscSettings.kt
+@@ -66,6 +66,7 @@ object MiscSettings : Settings {
+     val treatVirtualSensorsAsReal = "key_misc_treat_virtual_sensors_as_real"
+     val bpfSpoofKernelVersion = "key_misc_bpf_spoof_kernel_version"
+     val keyguardChargingDetails = "key_misc_keyguard_charging_details"
++    val keyguardChargingPin = "key_misc_keyguard_charging_pin"
+     val grapheneosConnectivityCheck = "key_misc_grapheneos_connectivity_check"
+     val ntpPool = "key_misc_ntp_pool"
+     val trustPhhKey = "key_misc_trust_phh_key"
+diff --git a/app/src/main/res/xml/pref_misc.xml b/app/src/main/res/xml/pref_misc.xml
+index c3d45bc..dfc6835 100644
+--- a/app/src/main/res/xml/pref_misc.xml
++++ b/app/src/main/res/xml/pref_misc.xml
+@@ -110,6 +110,11 @@
+             android:key="key_misc_keyguard_charging_details"
+             android:title="Live charging details on the lock screen"
+             android:summary="While charging, show the exact battery level, charger type, charging power and time to full, updated live" />
++        <SwitchPreference
++            android:defaultValue="true"
++            android:key="key_misc_keyguard_charging_pin"
++            android:title="Keep the charging status on the lock screen"
++            android:summary="While charging, show the charging line all the time instead of rotating it with the lock screen message. Fingerprint and other short messages still show for a moment" />
+     </PreferenceCategory>
+     <PreferenceCategory android:title="Display">
+         <ListPreference

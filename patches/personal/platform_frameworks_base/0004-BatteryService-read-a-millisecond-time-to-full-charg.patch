@@ -1,0 +1,100 @@
+From 4f83f1af4228df878deb7a1c577d0f76b66cfbc8 Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 20:03:08 +0100
+Subject: [PATCH] BatteryService: read a millisecond time to full charge as
+ seconds
+
+The health HAL passes POWER_SUPPLY_PROP_TIME_TO_FULL_NOW on as seconds,
+but the battery-manager driver of Xiaomi MediaTek phones (POCO X7 Pro)
+reports it in milliseconds: 5188800 for about 86 minutes, which the
+lock screen showed as a full charge in 60 days.
+
+Read the value as milliseconds when it is about a thousand times the
+time the missing charge (full charge minus charge counter) takes at the
+present current, and keep doing so until the next boot. Report values
+over two days, which no phone takes to charge, as unsupported so that
+BatteryStats estimates the time from the charge steps instead. Values
+in seconds are passed on unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Ie5382341e1cd9b867c7f2d47f3b528dd77ab8f29
+---
+ .../com/android/server/BatteryService.java    | 48 ++++++++++++++++++-
+ 1 file changed, 47 insertions(+), 1 deletion(-)
+
+diff --git a/services/core/java/com/android/server/BatteryService.java b/services/core/java/com/android/server/BatteryService.java
+index e65d4fa6f1bf..5b47f6c09c17 100644
+--- a/services/core/java/com/android/server/BatteryService.java
++++ b/services/core/java/com/android/server/BatteryService.java
+@@ -171,6 +171,13 @@ public final class BatteryService extends SystemService {
+     private boolean mBatteryLevelCritical;
+     private final SamsungBatteryCycle mSamsungBatteryCycle;
+ 
++    // No phone takes two days to charge; a longer time to full charge from the HAL is bogus.
++    private static final long MAX_CHARGE_TIME_TO_FULL_SECONDS = 2 * 24 * 60 * 60;
++    // The time left must be long enough to tell seconds from milliseconds.
++    private static final long MIN_EXPECTED_CHARGE_TIME_SECONDS = 5 * 60;
++    // Set once the HAL time to full charge was found to be in milliseconds.
++    private boolean mChargeTimeToFullInMillis;
++
+     /**
+      * {@link HealthInfo#batteryStatus} value when {@link Intent#ACTION_BATTERY_CHANGED}
+      * broadcast was sent last.
+@@ -805,6 +812,45 @@ public final class BatteryService extends SystemService {
+         };
+     }
+ 
++    /**
++     * The health HAL passes POWER_SUPPLY_PROP_TIME_TO_FULL_NOW on as seconds, but some vendor
++     * kernels report it in milliseconds (the Xiaomi MediaTek battery-manager driver of the
++     * POCO X7 Pro), so the lock screen promised a full charge in 60 days. Read the value as
++     * milliseconds when it is about a thousand times the time the missing charge takes at the
++     * present current, and drop values over two days so that BatteryStats estimates the time
++     * from the charge steps instead.
++     */
++    private long chargeTimeToFullSecondsLocked() {
++        final long reported = mHealthInfo.batteryChargeTimeToFullNowSeconds;
++        if (reported <= 0) {
++            return reported;
++        }
++        if (!mChargeTimeToFullInMillis) {
++            final long expected = expectedChargeTimeSecondsLocked();
++            final long fromMillis = reported / 1000;
++            if (expected >= MIN_EXPECTED_CHARGE_TIME_SECONDS && reported > expected * 100
++                    && fromMillis >= expected / 8 && fromMillis <= expected * 8) {
++                Slog.i(TAG, "The health HAL reports the time to full charge in milliseconds ("
++                        + reported + " with about " + expected + " s to go), converting it");
++                mChargeTimeToFullInMillis = true;
++            }
++        }
++        final long seconds = mChargeTimeToFullInMillis ? (reported + 999) / 1000 : reported;
++        return seconds > MAX_CHARGE_TIME_TO_FULL_SECONDS
++                ? HealthInfo.BATTERY_CHARGE_TIME_TO_FULL_NOW_SECONDS_UNSUPPORTED : seconds;
++    }
++
++    /** The time the missing charge takes at the present current, or -1 if it cannot be told. */
++    private long expectedChargeTimeSecondsLocked() {
++        final long missingUah =
++                (long) mHealthInfo.batteryFullChargeUah - mHealthInfo.batteryChargeCounterUah;
++        final long currentUa = Math.abs((long) mHealthInfo.batteryCurrentMicroamps);
++        if (mHealthInfo.batteryChargeCounterUah <= 0 || missingUah <= 0 || currentUa < 50_000) {
++            return -1;
++        }
++        return missingUah * 3600 / currentUa;
++    }
++
+     private void processValuesLocked(boolean force) {
+         boolean logOutlier = false;
+         long dischargeDuration = 0;
+@@ -833,7 +879,7 @@ public final class BatteryService extends SystemService {
+                     mHealthInfo.batteryVoltageMillivolts,
+                     mHealthInfo.batteryChargeCounterUah,
+                     mHealthInfo.batteryFullChargeUah,
+-                    mHealthInfo.batteryChargeTimeToFullNowSeconds);
++                    chargeTimeToFullSecondsLocked());
+         } catch (RemoteException e) {
+             // Should never happen.
+         }
+-- 
+2.47.3
+

@@ -1,0 +1,46 @@
+From b58b87e5a58c0e77dd172997c04f577e2ab94168 Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 12:32:21 +0100
+Subject: [PATCH] CaptivePortalLogin: take the fallback portal URL from the
+ global settings
+
+When the intent carries no portal URL, the activity falls back to a
+hardcoded connectivitycheck.gstatic.com address. Use the
+captive_portal_http_url global setting instead when it is set, the same
+setting NetworkMonitor uses, so that a captive portal server chosen in
+the settings (such as the GrapheneOS one from the treble app) also
+covers this fallback. Without the setting nothing changes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I6ce8bd4ccea85499f3902f6730ed05d4836cdd3d
+---
+ .../captiveportallogin/CaptivePortalLoginActivity.java      | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/src/com/android/captiveportallogin/CaptivePortalLoginActivity.java b/src/com/android/captiveportallogin/CaptivePortalLoginActivity.java
+index 00dc80f..02b7e73 100755
+--- a/src/com/android/captiveportallogin/CaptivePortalLoginActivity.java
++++ b/src/com/android/captiveportallogin/CaptivePortalLoginActivity.java
+@@ -83,6 +83,7 @@ import android.os.SystemProperties;
+ import android.provider.DeviceConfig;
+ import android.provider.DocumentsContract;
+ import android.provider.MediaStore;
++import android.provider.Settings;
+ import android.system.OsConstants;
+ import android.text.TextUtils;
+ import android.util.ArrayMap;
+@@ -1553,7 +1554,10 @@ public class CaptivePortalLoginActivity extends Activity {
+     private URL deduceUrlFromIntentString(@Nullable final String url) {
+         if (url == null) { // TODO: Have a metric to know how often empty url happened.
+             // ConnectivityManager#getCaptivePortalServerUrl is deprecated starting with Android R.
+-            return makeURL(DEFAULT_CAPTIVE_PORTAL_HTTP_URL);
++            // Follow the captive portal server set in the global settings, like NetworkMonitor.
++            final String setting = Settings.Global.getString(getContentResolver(),
++                    "captive_portal_http_url");
++            return makeURL(TextUtils.isEmpty(setting) ? DEFAULT_CAPTIVE_PORTAL_HTTP_URL : setting);
+         }
+         return makeURL(url);
+     }
+-- 
+2.47.3
+

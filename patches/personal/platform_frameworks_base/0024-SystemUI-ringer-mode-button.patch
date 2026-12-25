@@ -1,0 +1,80 @@
+From c52983bb29c890aff2d7c93bd1e30e845e69d9b4 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 00:04:34 +0500
+Subject: [PATCH] SystemUI: add ringer mode button
+
+---
+ .../qs/composefragment/VolumeSlider.kt        | 37 +++++++++++++++----
+ 1 file changed, 29 insertions(+), 8 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/VolumeSlider.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/VolumeSlider.kt
+index bb072dba6..d297b3ff6 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/VolumeSlider.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/VolumeSlider.kt
+@@ -58,6 +58,7 @@ fun VolumeSlider(modifier: Modifier = Modifier) {
+     var volume by
+         remember { mutableIntStateOf(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)) }
+     var muted by remember { mutableStateOf(audioManager.isStreamMute(AudioManager.STREAM_MUSIC)) }
++    var ringerMode by remember { mutableIntStateOf(audioManager.ringerModeInternal) }
+ 
+     DisposableEffect(context, audioManager) {
+         val receiver =
+@@ -65,12 +66,14 @@ fun VolumeSlider(modifier: Modifier = Modifier) {
+                 override fun onReceive(context: Context, intent: Intent) {
+                     volume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                     muted = audioManager.isStreamMute(AudioManager.STREAM_MUSIC)
++                    ringerMode = audioManager.ringerModeInternal
+                 }
+             }
+         val filter =
+             IntentFilter().apply {
+                 addAction(AudioManager.VOLUME_CHANGED_ACTION)
+                 addAction(AudioManager.STREAM_MUTE_CHANGED_ACTION)
++                addAction(AudioManager.INTERNAL_RINGER_MODE_CHANGED_ACTION)
+             }
+         context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+         onDispose { context.unregisterReceiver(receiver) }
+@@ -79,14 +82,32 @@ fun VolumeSlider(modifier: Modifier = Modifier) {
+     val percent = if (maxVolume > 0) (volume * 100f / maxVolume).roundToInt() else 0
+ 
+     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
+-        Icon(
+-            painter =
+-                painterResource(
+-                    if (muted) R.drawable.ic_volume_media_mute else R.drawable.ic_volume_media
+-                ),
+-            contentDescription = null,
+-            tint = MaterialTheme.colorScheme.onSurface,
+-        )
++        // Tap to cycle the phone's sound mode: sound -> vibrate -> silent -> sound.
++        IconButton(
++            onClick = {
++                val next =
++                    when (ringerMode) {
++                        AudioManager.RINGER_MODE_NORMAL -> AudioManager.RINGER_MODE_VIBRATE
++                        AudioManager.RINGER_MODE_VIBRATE -> AudioManager.RINGER_MODE_SILENT
++                        else -> AudioManager.RINGER_MODE_NORMAL
++                    }
++                ringerMode = next
++                audioManager.ringerModeInternal = next
++            }
++        ) {
++            Icon(
++                painter =
++                    painterResource(
++                        when (ringerMode) {
++                            AudioManager.RINGER_MODE_VIBRATE -> R.drawable.ic_volume_ringer_vibrate
++                            AudioManager.RINGER_MODE_SILENT -> R.drawable.ic_volume_ringer_mute
++                            else -> R.drawable.ic_volume_ringer
++                        }
++                    ),
++                contentDescription = null,
++                tint = MaterialTheme.colorScheme.onSurface,
++            )
++        }
+         Slider(
+             value = volume.toFloat(),
+             valueRange = 0f..maxVolume.toFloat(),
+-- 
+2.43.0
+

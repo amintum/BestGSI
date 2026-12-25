@@ -1,0 +1,57 @@
+From 6b3361676d3926fcb28d4e858d1ea01c6472b9cc Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 16:57:13 +0100
+Subject: [PATCH] ueventd: create the Xiaomi display feature node in
+ /dev/mi_display
+
+Xiaomi kernels register the display feature device in the mi_display
+class. HyperOS ships a ueventd rule for it in its system image, so on a
+GSI the node ends up as /dev/disp_feature (root, 0600) and the vendor
+HALs that open /dev/mi_display/disp_feature fail. On the POCO X7 Pro
+(rodin) mfp-daemon opens it once at startup to drive the local HBM
+under the finger, so the optical fingerprint sensor never lights up.
+The vendor policy also grants it to the display feature, composer and
+lights HALs.
+
+Add the HyperOS rule and permissions (0666 root graphics; access is
+limited by the vendor policy, which labels the node
+vendor_displayfeature_device). ueventd creates the node when the driver
+registers it, like on HyperOS. Devices without a mi_display class are
+not affected.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I734dd3880c3b41316ad528c378aba8c05b06c391
+---
+ rootdir/ueventd.rc | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/rootdir/ueventd.rc b/rootdir/ueventd.rc
+index 8d92adbe9..25b489be1 100644
+--- a/rootdir/ueventd.rc
++++ b/rootdir/ueventd.rc
+@@ -28,6 +28,12 @@ subsystem vfio
+     devname uevent_devpath
+     dirname /dev/vfio
+ 
++# Xiaomi display feature node (local HBM for under-display fingerprint sensors); HyperOS
++# ships this rule in its system image, the vendor SELinux policy labels the node.
++subsystem mi_display
++    devname uevent_devpath
++    dirname /dev/mi_display
++
+ # ueventd can only set permissions on device nodes and their associated
+ # sysfs attributes, not on arbitrary paths.
+ #
+@@ -59,6 +65,9 @@ subsystem vfio
+ # kms driver for drm based gpu
+ /dev/dri/*                0666   root       graphics
+ 
++# Xiaomi display feature (same as HyperOS)
++/dev/mi_display/*         0666   root       graphics
++
+ # udmabuf driver
+ /dev/udmabuf              0666   root       root
+ 
+-- 
+2.47.3
+

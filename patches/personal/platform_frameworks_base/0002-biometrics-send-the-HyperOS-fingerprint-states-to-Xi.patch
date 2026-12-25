@@ -1,0 +1,508 @@
+From cbf516fb2d968793a41325521c44ce8d4f6ec02f Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 16:56:56 +0100
+Subject: [PATCH] biometrics: send the HyperOS fingerprint states to Xiaomi
+ FodEngine HALs
+
+Recent Xiaomi devices (e.g. POCO X7 Pro "rodin", MT6899) use mfp-daemon
+as the fingerprint HAL, with only the AIDL extension
+vendor.xiaomi.hardware.fingerprintextension.IXiaomiFingerprint/default
+and ro.hardware.fp.fod.touch.ctl.version=2.0. Its FodEngine enables the
+touch panel FOD mode and the local HBM under the finger only when the
+system reports what it is doing through extCmd(cmd, param), which
+HyperOS does from system_server (FodFingerprintServiceStubImpl) and
+SurfaceFlinger (FingerprintStateManager). The TrebleDroid FOD code only
+talks to the HIDL IXiaomiFingerprint@1.0, so on these devices the
+optical sensor never lights up or captures a finger: enrollment makes
+no progress and the lock screen cannot be unlocked.
+
+Add XiaomiFodState, started by AuthService when the AIDL extension is
+declared and the device has a FodEngine HAL. It sends the same states
+as HyperOS:
+- the operation (4): enroll 1/2, authenticate 3/4, keyguard detect 7/8
+  together with 5 (2/0),
+- for authentication, keyguard (7) and the client (18),
+- the display power mode (3), from the default display state,
+- the FOD icon (1): an operation runs and the display is not off.
+SensorOverlays.show/hide report the start and the end of an operation
+and FingerprintAuthenticationClient a rejected finger (state 3 again,
+keyguard 0, like HyperOS). The calls run in order on a dedicated
+thread, and the last values are sent again whenever mfp-daemon
+registers, so a HAL restart is handled.
+
+persist.sys.phh.xiaomi.fod.states=false turns this off, and
+persist.sys.phh.xiaomi.fod.lowlight=true allows the dimmed local HBM in
+the dark on the lock screen (command 6, the HyperOS low-light option);
+both are read at boot. The legacy HIDL path is used only when the AIDL
+extension is not present.
+
+Ported from the Mi FingerFix KernelSU module, which works on rodin with
+the HyperOS OS3.0 vendor and the LineageOS 23.2 GSI.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Ibc01acd909b0f44a45833ac66eaca4e107ba3a86
+---
+ services/core/Android.bp                      |   1 +
+ .../server/biometrics/AuthService.java        |   3 +
+ .../biometrics/sensors/SensorOverlays.java    |  14 +-
+ .../sensors/fingerprint/XiaomiFodState.java   | 362 ++++++++++++++++++
+ .../aidl/FingerprintAuthenticationClient.java |   2 +
+ 5 files changed, 380 insertions(+), 2 deletions(-)
+ create mode 100644 services/core/java/com/android/server/biometrics/sensors/fingerprint/XiaomiFodState.java
+
+diff --git a/services/core/Android.bp b/services/core/Android.bp
+index 86889ecabc1d..c4edc260a118 100644
+--- a/services/core/Android.bp
++++ b/services/core/Android.bp
+@@ -278,6 +278,7 @@ java_library_static {
+         "vendor.samsung.hardware.sysinput-V1-java",
+         "vendor.samsung.hardware.biometrics.fingerprint-V1-java",
+         "vendor.samsung.hardware.light-V2-java", // imports android.hardware.light-V3, like services.core
++        "vendor.xiaomi.hardware.fingerprintextension-V1-java",
+         "aconfig_adbdauth_flags_java_lib",
+         "AvfBuildFlags",
+         "textclassifier_flags_lib",
+diff --git a/services/core/java/com/android/server/biometrics/AuthService.java b/services/core/java/com/android/server/biometrics/AuthService.java
+index 807a9dc6d9e2..96ae96fe9db5 100644
+--- a/services/core/java/com/android/server/biometrics/AuthService.java
++++ b/services/core/java/com/android/server/biometrics/AuthService.java
+@@ -1079,6 +1079,9 @@ public class AuthService extends SystemService {
+             hidlConfigs = null;
+         }
+ 
++        // Xiaomi FodEngine HALs (mfp-daemon) need the HyperOS fingerprint states.
++        com.android.server.biometrics.sensors.fingerprint.XiaomiFodState.init(getContext());
++
+         registerAuthenticators();
+         mInjector.publishBinderService(this, mImpl);
+         refreshVendorServices();
+diff --git a/services/core/java/com/android/server/biometrics/sensors/SensorOverlays.java b/services/core/java/com/android/server/biometrics/sensors/SensorOverlays.java
+index 40f863e26fcc..7b855f14a157 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/SensorOverlays.java
++++ b/services/core/java/com/android/server/biometrics/sensors/SensorOverlays.java
+@@ -25,6 +25,8 @@ import android.hardware.fingerprint.IUdfpsOverlayControllerCallback;
+ import android.os.RemoteException;
+ import android.util.Slog;
+ 
++import com.android.server.biometrics.sensors.fingerprint.XiaomiFodState;
++
+ import java.util.Optional;
+ import java.util.function.Consumer;
+ 
+@@ -76,7 +78,11 @@ public final class SensorOverlays {
+             } catch (RemoteException e) {
+                 Slog.e(TAG, "Remote exception when showing the UDFPS overlay", e);
+             }
+-            xiaomiFodUiState(true);
++            if (XiaomiFodState.isEnabled()) {
++                XiaomiFodState.onOperationStarted(client, reason);
++            } else {
++                xiaomiFodUiState(true);
++            }
+         }
+     }
+ 
+@@ -92,7 +98,11 @@ public final class SensorOverlays {
+             } catch (RemoteException e) {
+                 Slog.e(TAG, "Remote exception when hiding the UDFPS overlay", e);
+             }
+-            xiaomiFodUiState(false);
++            if (XiaomiFodState.isEnabled()) {
++                XiaomiFodState.onOperationFinished();
++            } else {
++                xiaomiFodUiState(false);
++            }
+         }
+     }
+ 
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/XiaomiFodState.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/XiaomiFodState.java
+new file mode 100644
+index 000000000000..6946e0e3faf1
+--- /dev/null
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/XiaomiFodState.java
+@@ -0,0 +1,362 @@
++/*
++ * Copyright (C) 2026 3Rr0rExE404
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.biometrics.sensors.fingerprint;
++
++import android.annotation.NonNull;
++import android.content.Context;
++import android.hardware.biometrics.BiometricRequestConstants;
++import android.hardware.display.DisplayManager;
++import android.os.Binder;
++import android.os.Handler;
++import android.os.HandlerThread;
++import android.os.IBinder;
++import android.os.IServiceCallback;
++import android.os.Process;
++import android.os.RemoteException;
++import android.os.ServiceManager;
++import android.os.SystemProperties;
++import android.util.Slog;
++import android.util.SparseIntArray;
++import android.view.Display;
++
++import com.android.server.biometrics.sensors.AcquisitionClient;
++import com.android.server.biometrics.sensors.AuthenticationClient;
++import com.android.server.biometrics.sensors.EnrollClient;
++
++import vendor.xiaomi.hardware.fingerprintextension.IXiaomiFingerprint;
++
++/**
++ * Tells the FodEngine of Xiaomi's fingerprint HAL (mfp-daemon) what the system is doing, the way
++ * HyperOS does it, through the AIDL {@code IXiaomiFingerprint.extCmd(cmd, param)} extension.
++ *
++ * <p>On HyperOS, system_server (FodFingerprintServiceStubImpl) and SurfaceFlinger
++ * (FingerprintStateManager) send the fingerprint operation, the FOD icon visibility and the
++ * display power mode to mfp-daemon. Its FodEngine only enables the touch panel FOD mode and the
++ * local HBM under the finger when it has these states, so without them an optical under-display
++ * sensor never captures a finger. Devices with this HAL declare
++ * {@code ro.hardware.fp.fod.touch.ctl.version} (2.0: the HAL, not SystemUI, controls the touch
++ * FOD mode).
++ *
++ * <p>Commands: 1 FOD icon shown, 3 display power mode (HWC: 0 off, 1 doze, 2 on,
++ * 3 doze-suspend, 4 on-suspend), 4 fingerprint state, 5 keyguard detect, 6 dimmed local HBM in
++ * the dark allowed, 7 keyguard authentication, 18 client (1 SystemUI, 2 Security, 3 payment,
++ * 4 other apps).
++ *
++ * <p>Properties: {@code persist.sys.phh.xiaomi.fod.states=false} disables this,
++ * {@code persist.sys.phh.xiaomi.fod.lowlight=true} allows the dimmed local HBM on the lock
++ * screen in the dark (the HyperOS "low light" option). Both are read at boot.
++ */
++public final class XiaomiFodState {
++    private static final String TAG = "XiaomiFodState";
++    private static final String SERVICE = IXiaomiFingerprint.DESCRIPTOR + "/default";
++
++    private static final int CMD_ICON = 1;
++    private static final int CMD_POWER_MODE = 3;
++    private static final int CMD_STATE = 4;
++    private static final int CMD_DETECT = 5;
++    private static final int CMD_LOWLIGHT = 6;
++    private static final int CMD_KEYGUARD = 7;
++    private static final int CMD_CLIENT = 18;
++
++    // CMD_STATE values
++    private static final int STATE_IDLE = 0;
++    private static final int STATE_ENROLL = 1;
++    private static final int STATE_ENROLL_END = 2;
++    private static final int STATE_AUTH = 3;
++    private static final int STATE_AUTH_END = 4;
++    private static final int STATE_DETECT = 7;
++    private static final int STATE_DETECT_END = 8;
++
++    // HWC power modes (CMD_POWER_MODE)
++    private static final int POWER_MODE_OFF = 0;
++    private static final int POWER_MODE_DOZE = 1;
++    private static final int POWER_MODE_ON = 2;
++    private static final int POWER_MODE_DOZE_SUSPEND = 3;
++    private static final int POWER_MODE_ON_SUSPEND = 4;
++
++    private static final int OP_NONE = 0;
++    private static final int OP_ENROLL = 1;
++    private static final int OP_AUTH = 2;
++    private static final int OP_DETECT = 3;
++
++    /** Order in which the last values are sent again when mfp-daemon (re)registers. */
++    private static final int[] RESEND_ORDER = {
++            CMD_POWER_MODE, CMD_LOWLIGHT, CMD_DETECT, CMD_KEYGUARD, CMD_CLIENT, CMD_STATE, CMD_ICON
++    };
++
++    private static volatile XiaomiFodState sInstance;
++
++    private final Handler mHandler;
++
++    // Everything below is only used on mHandler's thread.
++    private final DisplayManager mDisplayManager;
++    private final SparseIntArray mSent = new SparseIntArray();
++    private IXiaomiFingerprint mHal;
++    private int mOperation = OP_NONE;
++    private int mPowerMode = POWER_MODE_ON;
++
++    /**
++     * Starts sending the states if the device has the AIDL IXiaomiFingerprint extension and a
++     * FodEngine HAL. Called once by AuthService before the fingerprint sensors are registered.
++     */
++    public static void init(@NonNull Context context) {
++        if (sInstance != null
++                || !SystemProperties.getBoolean("ro.hardware.fp.fod", false)
++                || SystemProperties.get("ro.hardware.fp.fod.touch.ctl.version").isEmpty()) {
++            return;
++        }
++        if (!SystemProperties.getBoolean("persist.sys.phh.xiaomi.fod.states", true)) {
++            Slog.i(TAG, "Disabled by persist.sys.phh.xiaomi.fod.states");
++            return;
++        }
++        if (!ServiceManager.isDeclared(SERVICE)) {
++            return;
++        }
++        sInstance = new XiaomiFodState(context);
++    }
++
++    /** Whether the states are sent to the AIDL extension (the legacy HIDL path is skipped). */
++    public static boolean isEnabled() {
++        return sInstance != null;
++    }
++
++    /** A fingerprint operation started and the UDFPS overlay is shown. */
++    public static void onOperationStarted(@NonNull AcquisitionClient<?> client, int reason) {
++        final XiaomiFodState s = sInstance;
++        if (s == null) {
++            return;
++        }
++        final int op;
++        if (client instanceof EnrollClient) {
++            op = OP_ENROLL;
++        } else if (client instanceof AuthenticationClient) {
++            op = OP_AUTH;
++        } else {
++            op = OP_DETECT;
++        }
++        final String owner = client.getOwnerString();
++        final boolean keyguard = reason == BiometricRequestConstants.REASON_AUTH_KEYGUARD;
++        s.mHandler.post(() -> s.handleStarted(op, owner, keyguard));
++    }
++
++    /** The fingerprint operation ended and the UDFPS overlay is hidden. */
++    public static void onOperationFinished() {
++        final XiaomiFodState s = sInstance;
++        if (s != null) {
++            s.mHandler.post(s::handleFinished);
++        }
++    }
++
++    /** A finger was rejected; authentication goes on. */
++    public static void onAuthenticationFailed() {
++        final XiaomiFodState s = sInstance;
++        if (s != null) {
++            s.mHandler.post(s::handleAuthenticationFailed);
++        }
++    }
++
++    private XiaomiFodState(Context context) {
++        final HandlerThread thread = new HandlerThread(TAG, Process.THREAD_PRIORITY_FOREGROUND);
++        thread.start();
++        mHandler = thread.getThreadHandler();
++        mDisplayManager = context.getSystemService(DisplayManager.class);
++        mHandler.post(this::start);
++    }
++
++    private void start() {
++        // Initial state, sent when mfp-daemon registers (also after it restarts).
++        mPowerMode = currentPowerMode();
++        mSent.put(CMD_POWER_MODE, mPowerMode);
++        mSent.put(CMD_LOWLIGHT,
++                SystemProperties.getBoolean("persist.sys.phh.xiaomi.fod.lowlight", false) ? 1 : 0);
++        mSent.put(CMD_STATE, STATE_IDLE);
++        mSent.put(CMD_ICON, 0);
++
++        // The display state comes as a separate event with displayListenerPerformanceImprovements
++        // and as part of the display change otherwise.
++        mDisplayManager.registerDisplayListener(new DisplayManager.DisplayListener() {
++            @Override
++            public void onDisplayAdded(int displayId) {}
++
++            @Override
++            public void onDisplayRemoved(int displayId) {}
++
++            @Override
++            public void onDisplayChanged(int displayId) {
++                if (displayId == Display.DEFAULT_DISPLAY) {
++                    handlePowerMode(currentPowerMode());
++                }
++            }
++        }, mHandler, DisplayManager.EVENT_TYPE_DISPLAY_CHANGED
++                | DisplayManager.EVENT_TYPE_DISPLAY_STATE);
++
++        try {
++            ServiceManager.registerForNotifications(SERVICE, new IServiceCallback.Stub() {
++                @Override
++                public void onRegistration(String name, IBinder binder) {
++                    mHandler.post(() -> handleRegistration(binder));
++                }
++            });
++        } catch (RemoteException e) {
++            Slog.e(TAG, "Failed to register for " + SERVICE, e);
++        }
++        Slog.i(TAG, "Sending HyperOS fingerprint states to " + SERVICE);
++    }
++
++    private int currentPowerMode() {
++        final Display display = mDisplayManager.getDisplay(Display.DEFAULT_DISPLAY);
++        switch (display != null ? display.getState() : Display.STATE_UNKNOWN) {
++            case Display.STATE_OFF:
++                return POWER_MODE_OFF;
++            case Display.STATE_DOZE:
++                return POWER_MODE_DOZE;
++            case Display.STATE_DOZE_SUSPEND:
++                return POWER_MODE_DOZE_SUSPEND;
++            case Display.STATE_ON_SUSPEND:
++                return POWER_MODE_ON_SUSPEND;
++            default:
++                // On, VR, or unknown: keep the sensor usable.
++                return POWER_MODE_ON;
++        }
++    }
++
++    private void handleRegistration(IBinder binder) {
++        if (mHal != null && mHal.asBinder() == binder) {
++            return;
++        }
++        mHal = IXiaomiFingerprint.Stub.asInterface(Binder.allowBlocking(binder));
++        try {
++            binder.linkToDeath(() -> mHandler.post(() -> {
++                if (mHal != null && mHal.asBinder() == binder) {
++                    Slog.w(TAG, "mfp-daemon died, waiting for it to register again");
++                    mHal = null;
++                }
++            }), 0);
++        } catch (RemoteException e) {
++            // Already dead: a new registration follows.
++            mHal = null;
++            return;
++        }
++        Slog.i(TAG, "mfp-daemon registered, sending the current state");
++        for (int cmd : RESEND_ORDER) {
++            final int value = mSent.get(cmd, -1);
++            if (value >= 0) {
++                send(cmd, value);
++            }
++        }
++    }
++
++    private void handleStarted(int op, String owner, boolean keyguard) {
++        if (mOperation != OP_NONE) {
++            // The previous operation was not reported as finished.
++            handleFinished();
++        }
++        mOperation = op;
++        switch (op) {
++            case OP_ENROLL:
++                send(CMD_STATE, STATE_ENROLL);
++                send(CMD_KEYGUARD, 0);
++                break;
++            case OP_AUTH:
++                send(CMD_STATE, STATE_AUTH);
++                send(CMD_KEYGUARD, keyguard ? 1 : 0);
++                send(CMD_CLIENT, clientId(owner));
++                break;
++            default:
++                send(CMD_DETECT, 2);
++                send(CMD_STATE, STATE_DETECT);
++                break;
++        }
++        updateIcon();
++    }
++
++    private void handleFinished() {
++        switch (mOperation) {
++            case OP_NONE:
++                return;
++            case OP_ENROLL:
++                send(CMD_STATE, STATE_ENROLL_END);
++                break;
++            case OP_AUTH:
++                send(CMD_STATE, STATE_AUTH_END);
++                send(CMD_KEYGUARD, 0);
++                break;
++            default:
++                send(CMD_DETECT, 0);
++                send(CMD_STATE, STATE_DETECT_END);
++                break;
++        }
++        mOperation = OP_NONE;
++        updateIcon();
++    }
++
++    private void handleAuthenticationFailed() {
++        if (mOperation == OP_AUTH) {
++            // Re-arm the sensor for the next attempt, like HyperOS.
++            send(CMD_STATE, STATE_AUTH);
++            send(CMD_KEYGUARD, 0);
++        }
++    }
++
++    private void handlePowerMode(int mode) {
++        if (mode == mPowerMode) {
++            return;
++        }
++        mPowerMode = mode;
++        send(CMD_POWER_MODE, mode);
++        updateIcon();
++    }
++
++    /** The FOD icon is shown while an operation runs and the display is not off. */
++    private void updateIcon() {
++        final int shown = mOperation != OP_NONE && mPowerMode != POWER_MODE_OFF ? 1 : 0;
++        if (mSent.get(CMD_ICON, -1) != shown) {
++            send(CMD_ICON, shown);
++        }
++    }
++
++    private static int clientId(String owner) {
++        if (owner == null) {
++            return 4;
++        }
++        switch (owner) {
++            case "com.android.systemui":
++                return 1;
++            case "com.miui.securitycenter":
++                return 2;
++            case "com.tencent.mm":
++            case "com.eg.android.AlipayGphone":
++                return 3;
++            default:
++                return 4;
++        }
++    }
++
++    private void send(int cmd, int param) {
++        mSent.put(cmd, param);
++        final IXiaomiFingerprint hal = mHal;
++        if (hal == null) {
++            return;
++        }
++        try {
++            hal.extCmd(cmd, param);
++            Slog.d(TAG, "extCmd(" + cmd + ", " + param + ")");
++        } catch (RemoteException | RuntimeException e) {
++            Slog.w(TAG, "extCmd(" + cmd + ", " + param + ") failed", e);
++        }
++    }
++}
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintAuthenticationClient.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintAuthenticationClient.java
+index cd864eb43e84..752086f09086 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintAuthenticationClient.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintAuthenticationClient.java
+@@ -66,6 +66,7 @@ import com.android.server.biometrics.sensors.PerformanceTracker;
+ import com.android.server.biometrics.sensors.SensorOverlays;
+ import com.android.server.biometrics.sensors.fingerprint.PowerPressHandler;
+ import com.android.server.biometrics.sensors.fingerprint.Udfps;
++import com.android.server.biometrics.sensors.fingerprint.XiaomiFodState;
+ 
+ import java.util.ArrayList;
+ import java.util.function.Supplier;
+@@ -190,6 +191,7 @@ public class FingerprintAuthenticationClient
+             );
+         } else {
+             mState = STATE_STARTED_PAUSED_ATTEMPTED;
++            XiaomiFodState.onAuthenticationFailed();
+             mAuthenticationStateListeners.onAuthenticationFailed(new AuthenticationFailedInfo
+                     .Builder(BiometricSourceType.FINGERPRINT, getRequestReason(),
+                     getTargetUserId()).build()
+-- 
+2.47.3
+

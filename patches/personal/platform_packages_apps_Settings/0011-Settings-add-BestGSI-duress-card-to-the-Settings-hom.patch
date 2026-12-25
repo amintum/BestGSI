@@ -1,0 +1,97 @@
+From f33d682d9ce54cffbe2e399f9b2bd825a260013c Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 20:50:49 +0800
+Subject: [PATCH 11/11] Settings: add BestGSI duress card to the Settings home
+ page
+
+Add a Duress PIN card at the top of the Settings home page in all
+top-level layouts, opening the duress screen.
+---
+ res/values/bestgsi_duress_strings.xml             |  1 +
+ res/xml/top_level_settings.xml                    | 12 ++++++++++++
+ res/xml/top_level_settings_expressive.xml         | 12 ++++++++++++
+ res/xml/top_level_settings_expressive_desktop.xml | 12 ++++++++++++
+ 4 files changed, 37 insertions(+)
+
+diff --git a/res/values/bestgsi_duress_strings.xml b/res/values/bestgsi_duress_strings.xml
+index b2d4260..6c3bc0e 100644
+--- a/res/values/bestgsi_duress_strings.xml
++++ b/res/values/bestgsi_duress_strings.xml
+@@ -20,4 +20,5 @@
+     <string name="bestgsi_duress_need_lock" translatable="false">Set a screen lock first</string>
+     <string name="bestgsi_duress_failed" translatable="false">Could not save. Nothing was changed.</string>
+     <string name="bestgsi_duress_saved" translatable="false">Saved</string>
++    <string name="bestgsi_duress_home_title" translatable="false">Duress PIN</string>
+ </resources>
+diff --git a/res/xml/top_level_settings.xml b/res/xml/top_level_settings.xml
+index f4638a2..3beb3f2 100644
+--- a/res/xml/top_level_settings.xml
++++ b/res/xml/top_level_settings.xml
+@@ -250,6 +250,18 @@
+             settings:highlightableMenuKey="@string/menu_key_emergency"/>
+     </PreferenceCategory>
+ 
++    <PreferenceCategory
++        android:order="-99"
++        android:key="top_level_duress_category"
++        android:layout="@layout/settingslib_expressive_untitled_preference_category">
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.security.BestGsiDuressFragment"
++            android:icon="@drawable/ic_settings_security_filled"
++            android:key="top_level_bestgsi_duress"
++            android:title="@string/bestgsi_duress_home_title"
++            android:summary="@string/bestgsi_duress_summary"/>
++    </PreferenceCategory>
++
+     <PreferenceCategory
+         android:order="100"
+         android:key="top_level_support_category"
+diff --git a/res/xml/top_level_settings_expressive.xml b/res/xml/top_level_settings_expressive.xml
+index 87cd528..17960b4 100644
+--- a/res/xml/top_level_settings_expressive.xml
++++ b/res/xml/top_level_settings_expressive.xml
+@@ -242,6 +242,18 @@
+             settings:highlightableMenuKey="@string/menu_key_emergency"/>
+     </com.android.settingslib.widget.UntitledPreferenceCategory>
+ 
++    <com.android.settingslib.widget.UntitledPreferenceCategory
++        android:order="-99"
++        android:key="top_level_duress_category"
++        android:layout="@layout/settingslib_expressive_untitled_preference_category">
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.security.BestGsiDuressFragment"
++            android:icon="@drawable/ic_homepage_security"
++            android:key="top_level_bestgsi_duress"
++            android:title="@string/bestgsi_duress_home_title"
++            android:summary="@string/bestgsi_duress_summary"/>
++    </com.android.settingslib.widget.UntitledPreferenceCategory>
++
+     <com.android.settingslib.widget.UntitledPreferenceCategory
+         android:order="-90"
+         android:key="top_level_account_category"/>
+diff --git a/res/xml/top_level_settings_expressive_desktop.xml b/res/xml/top_level_settings_expressive_desktop.xml
+index b0cdbe8..1f4cf5b 100644
+--- a/res/xml/top_level_settings_expressive_desktop.xml
++++ b/res/xml/top_level_settings_expressive_desktop.xml
+@@ -241,6 +241,18 @@
+             settings:highlightableMenuKey="@string/menu_key_emergency"/>
+     </com.android.settingslib.widget.UntitledPreferenceCategory>
+ 
++    <com.android.settingslib.widget.UntitledPreferenceCategory
++        android:order="-99"
++        android:key="top_level_duress_category"
++        android:layout="@layout/settingslib_expressive_untitled_preference_category">
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.security.BestGsiDuressFragment"
++            android:icon="@drawable/ic_homepage_security"
++            android:key="top_level_bestgsi_duress"
++            android:title="@string/bestgsi_duress_home_title"
++            android:summary="@string/bestgsi_duress_summary"/>
++    </com.android.settingslib.widget.UntitledPreferenceCategory>
++
+     <com.android.settingslib.widget.UntitledPreferenceCategory
+         android:order="100"
+         android:key="top_level_support_category"
+-- 
+2.43.0
+

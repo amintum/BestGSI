@@ -1,0 +1,23 @@
+From 2ffe728d7ea15140a659c00677b90f4edb7c9eb3 Mon Sep 17 00:00:00 2001
+From: doze-off <viniciussadxxx@gmail.com>
+Date: Fri, 20 Nov 2026 05:21:58 +0000
+Subject: [PATCH 7/8] Add vendor_sysfs_touch SELinux type
+
+[24.0: dropped the blank line the patch added at the end of
+sepolicy/asus.te; git am warned "new blank line at EOF".]
+---
+ sepolicy/asus.te | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/sepolicy/asus.te b/sepolicy/asus.te
+index 8965ab9..8e7ffe4 100644
+--- a/sepolicy/asus.te
++++ b/sepolicy/asus.te
+@@ -8,3 +8,4 @@ type vendor_sysfs_graphics, file_type;
+ allow platform_app vendor_sysfs_graphics:dir r_dir_perms;
+ allow platform_app vendor_sysfs_graphics:file r_file_perms;
+ 
++type vendor_sysfs_touch, fs_type, sysfs_type;
+-- 
+2.47.3
+

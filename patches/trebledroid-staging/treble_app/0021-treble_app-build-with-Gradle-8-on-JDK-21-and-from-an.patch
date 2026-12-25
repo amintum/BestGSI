@@ -1,0 +1,135 @@
+From 2cdd68bc9d6d75f14862b369cc62c34900e03fe8 Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 05:24:35 +0100
+Subject: [PATCH] treble_app: build with Gradle 8 on JDK 21 and from any
+ directory
+
+The LineageOS_gsi build scripts call ./treble_app/build.sh from the
+source root, but build.sh used ./gradlew, signapk/ and keys/ relative to
+the current directory, so it stopped right away and the system build
+later failed on the missing treble_app/TrebleApp.apk.
+
+Gradle 7.5 only runs on JDK 18 or older, while Debian 13 and the
+Android 17 tree ship JDK 21 (prebuilts/jdk has 8, 21 and 25).
+
+- build.sh: cd to its own directory; use prebuilts/jdk/jdk21 from the
+  tree, else the system JDK 21, else JDK 17.
+- Gradle 8.6, Android Gradle Plugin 8.4.2, Kotlin 1.9.24; jcenter()
+  replaced by mavenCentral().
+- AGP 8 takes the namespace from build.gradle instead of the manifest
+  package attribute; keep transitive, final R fields as with AGP 7.
+
+Tested: ./treble_app/build.sh from the source root builds and signs
+TrebleApp.apk (me.phh.treble.app, platform certificate) with JDK 21.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/build.gradle                         |  1 +
+ app/src/main/AndroidManifest.xml         |  1 -
+ build.gradle                             |  8 ++++----
+ build.sh                                 | 16 +++++++++++++---
+ gradle.properties                        |  2 ++
+ gradle/wrapper/gradle-wrapper.properties |  2 +-
+ 6 files changed, 21 insertions(+), 9 deletions(-)
+
+diff --git a/app/build.gradle b/app/build.gradle
+index 4c3e6dd..593c5b7 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -3,6 +3,7 @@ apply plugin: 'com.android.application'
+ apply plugin: 'kotlin-android'
+ 
+ android {
++    namespace 'me.phh.treble.app'
+     compileSdkVersion 33
+     defaultConfig {
+         applicationId "me.phh.treble.app"
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index ede41e3..12b6dc0 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -1,7 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:tools="http://schemas.android.com/tools"
+-    package="me.phh.treble.app"
+     android:persistent="true"
+     android:sharedUserId="android.uid.system">
+ 
+diff --git a/build.gradle b/build.gradle
+index c78fd6f..ed063f7 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,11 +1,11 @@
+ buildscript {
+-    ext.kotlin_version = '1.8.0'
++    ext.kotlin_version = '1.9.24'
+     repositories {
+         google()
+-        jcenter()
++        mavenCentral()
+     }
+     dependencies {
+-        classpath 'com.android.tools.build:gradle:7.4.2'
++        classpath 'com.android.tools.build:gradle:8.4.2'
+         classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+     }
+ }
+@@ -13,7 +13,7 @@ buildscript {
+ allprojects {
+     repositories {
+         google()
+-        jcenter()
++        mavenCentral()
+     }
+ }
+ 
+diff --git a/build.sh b/build.sh
+index 429460a..577d1b4 100755
+--- a/build.sh
++++ b/build.sh
+@@ -2,9 +2,19 @@
+ 
+ set -e
+ 
+-if [ -d /usr/lib/jvm/java-17-openjdk-amd64/bin/ ];then
+-export PATH=/usr/lib/jvm/java-17-openjdk-amd64/bin/:$PATH
+-fi
++# Run from the treble_app directory, wherever the script is called from
++# (the build scripts call ./treble_app/build.sh from the source root).
++cd "$(dirname "$(readlink -f "$0")")"
++
++# Gradle 8 runs on JDK 17 or newer. Prefer the JDK 21 shipped in the
++# Android tree, then the system JDK 21, then JDK 17.
++for jdk in ../prebuilts/jdk/jdk21/linux-x86 /usr/lib/jvm/java-21-openjdk-amd64 /usr/lib/jvm/java-17-openjdk-amd64;do
++    if [ -x "$jdk/bin/java" ];then
++        export JAVA_HOME="$(readlink -f "$jdk")"
++        export PATH="$JAVA_HOME/bin:$PATH"
++        break
++    fi
++done
+ 
+ if [ -z "$ANDROID_HOME" ];then
+     export ANDROID_HOME=$PWD/sdk
+diff --git a/gradle.properties b/gradle.properties
+index 9eb9df0..a3a5f99 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,2 +1,4 @@
+ android.useAndroidX=true
+ org.gradle.jvmargs=-Xmx4096m
++android.nonTransitiveRClass=false
++android.nonFinalResIds=false
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index fee24ad..4b633b7 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -3,4 +3,4 @@ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+ zipStoreBase=GRADLE_USER_HOME
+ zipStorePath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-7.5-all.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-8.6-bin.zip
+-- 
+2.47.3
+

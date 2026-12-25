@@ -1,0 +1,101 @@
+From 6bacd7e731f0b4de1d8151d6aef0ab0744abbb91 Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 13:37:22 +0100
+Subject: [PATCH] treble_app: add a switch to spoof the kernel version for BPF
+
+The series already carries a legacy-kernel BPF fallback (staging
+Connectivity 0009 and system_bpf 0002): with
+persist.sys.phh.traffic_indicator_fallback=false the network BPF code
+treats a kernel older than 5.10.239 as 5.10.239; newer kernels keep
+their real version, and unset or "true" keeps it everywhere. Until now
+it could only be set from a shell.
+
+Add "Spoof kernel version for BPF" to the Misc settings, off by
+default and shown only on kernels older than 5.10, the only ones it can
+affect. It is meant for kernels with backported 5.10 BPF features: on
+kernels without them netd aborts in its self test and the phone does
+not boot, so it is never turned on automatically. On writes
+traffic_indicator_fallback=false, off writes "true". bpfloader reads the
+property after load_persist_props, so it takes effect after a reboot,
+and the property (system_prop) is readable by all core domains.
+
+Based on the traffic_indicator_fallback switch of doze-off's
+treble_app_fork (511ead6d "Add rendering and performance controls"),
+renamed and inverted so that the switch is off by default.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/src/main/java/me/phh/treble/app/Misc.kt         |  5 +++++
+ app/src/main/java/me/phh/treble/app/MiscSettings.kt | 13 +++++++++++++
+ app/src/main/res/xml/pref_misc.xml                  |  5 +++++
+ 3 files changed, 23 insertions(+)
+
+diff --git a/app/src/main/java/me/phh/treble/app/Misc.kt b/app/src/main/java/me/phh/treble/app/Misc.kt
+index b9596f4..bd0c81a 100644
+--- a/app/src/main/java/me/phh/treble/app/Misc.kt
++++ b/app/src/main/java/me/phh/treble/app/Misc.kt
+@@ -422,6 +422,11 @@ object Misc: EntryStartup {
+                 val value = sp.getBoolean(key, false)
+                 SystemProperties.set("persist.sys.phh.virtual_sensors_are_real", if (value) "1" else "0")
+             }
++            MiscSettings.bpfSpoofKernelVersion -> {
++                // The backend spoofs the kernel version when the fallback is "false"
++                val value = sp.getBoolean(key, false)
++                SystemProperties.set("persist.sys.phh.traffic_indicator_fallback", if (value) "false" else "true")
++            }
+         }
+     }
+ 
+diff --git a/app/src/main/java/me/phh/treble/app/MiscSettings.kt b/app/src/main/java/me/phh/treble/app/MiscSettings.kt
+index ef70c80..4046f7a 100644
+--- a/app/src/main/java/me/phh/treble/app/MiscSettings.kt
++++ b/app/src/main/java/me/phh/treble/app/MiscSettings.kt
+@@ -4,6 +4,7 @@ import android.app.AlertDialog
+ import android.app.Application
+ import android.hardware.display.DisplayManager
+ import android.os.Bundle
++import android.system.Os
+ import android.util.Log
+ import androidx.preference.ListPreference
+ import androidx.preference.Preference
+@@ -63,6 +64,7 @@ object MiscSettings : Settings {
+     val escoTransportUnitSize = "key_misc_esco_transport_unit_size"
+     val disableLeApcfExtended = "key_misc_disable_le_apcfe"
+     val treatVirtualSensorsAsReal = "key_misc_treat_virtual_sensors_as_real"
++    val bpfSpoofKernelVersion = "key_misc_bpf_spoof_kernel_version"
+ 
+     override fun enabled() = true
+ }
+@@ -146,5 +148,16 @@ class MiscSettingsFragment : SettingsFragment() {
+             }
+             return@setOnPreferenceClickListener true
+         }
++
++        // The BPF kernel version spoof only matters on kernels older than 5.10
++        findPreference<Preference>(MiscSettings.bpfSpoofKernelVersion)?.isVisible =
++            kernelOlderThan(5, 10)
++    }
++
++    private fun kernelOlderThan(major: Int, minor: Int): Boolean {
++        val match = Regex("""^(\d+)\.(\d+)""").find(Os.uname().release) ?: return false
++        val kernelMajor = match.groupValues[1].toInt()
++        val kernelMinor = match.groupValues[2].toInt()
++        return kernelMajor < major || (kernelMajor == major && kernelMinor < minor)
+     }
+ }
+diff --git a/app/src/main/res/xml/pref_misc.xml b/app/src/main/res/xml/pref_misc.xml
+index ac7c43f..9692f4c 100644
+--- a/app/src/main/res/xml/pref_misc.xml
++++ b/app/src/main/res/xml/pref_misc.xml
+@@ -290,6 +290,11 @@
+             android:key="key_misc_treat_virtual_sensors_as_real"
+             android:title="Treat virtual sensors as real"
+             android:summary="Treat all virtual fingerprint sensors as real\nRequires a reboot" />
++        <SwitchPreference
++            android:defaultValue="false"
++            android:key="key_misc_bpf_spoof_kernel_version"
++            android:title="Spoof kernel version for BPF"
++            android:summary="Network BPF code (traffic stats, per-app firewall) treats this kernel as 5.10.239. Only for kernels with backported 5.10 BPF features; without them netd crashes and the phone does not boot. Shown only on kernels older than 5.10.\nRequires a reboot" />
+     </PreferenceCategory>
+     <PreferenceCategory android:title="Debugging">
+         <Preference android:title="Debug Sensors">

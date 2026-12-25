@@ -1,0 +1,194 @@
+From 8930145cce8024aee2d6e441f7f675d75f81c2bd Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 11:57:13 +0100
+Subject: [PATCH] SystemUI: keep the charging line on the lock screen while
+ charging
+
+The lock screen rotates its bottom line between the charging status and
+the other indications, such as the owner info from the lock screen
+settings, so the live charging details only show half of the time.
+
+Let KeyguardIndicationRotateTextViewController pin one indication: it
+stays on screen instead of rotating. Transient and biometric messages,
+such as a rejected fingerprint, still show for their usual time and
+then the pinned line comes back. The other indications wait until it is
+unpinned and rotate again after that.
+
+Pin the battery indication while the phone is plugged in, controlled
+by persist.sys.phh.keyguard_charging_pin (default true) so the treble
+app can turn it off.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I08143acf916485fde830646668ce911e53ec45e4
+---
+ ...ardIndicationRotateTextViewController.java | 82 ++++++++++++++++++-
+ .../KeyguardIndicationController.java         |  5 ++
+ 2 files changed, 85 insertions(+), 2 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardIndicationRotateTextViewController.java b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardIndicationRotateTextViewController.java
+index f4ac01f..37a10d4 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardIndicationRotateTextViewController.java
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardIndicationRotateTextViewController.java
+@@ -88,6 +88,9 @@ public class KeyguardIndicationRotateTextViewController extends
+ 
+     private boolean mIsDozing;
+ 
++    // Indication kept on screen instead of rotating, see setIndicationPinned()
++    private @IndicationType int mPinnedIndicationType = INDICATION_TYPE_NONE;
++
+     public KeyguardIndicationRotateTextViewController(
+             KeyguardIndicationTextView view,
+             @Main DelayableExecutor executor,
+@@ -176,7 +179,12 @@ public class KeyguardIndicationRotateTextViewController extends
+         long timeSinceLastIndicationSwitch = currTime - mLastIndicationSwitch;
+         boolean currMsgShownForMinTime = timeSinceLastIndicationSwitch >= minShowDuration;
+         if (hasNewIndication) {
+-            if (mCurrIndicationType == INDICATION_TYPE_NONE || mCurrIndicationType == type) {
++            if (mCurrIndicationType == type) {
++                showIndication(type);
++            } else if (isPinActive() && !canInterruptPin(type)) {
++                // The pinned indication stays on screen, the others wait until it is unpinned
++                showPinnedIndication();
++            } else if (mCurrIndicationType == INDICATION_TYPE_NONE) {
+                 showIndication(type);
+             } else if (showAsap) {
+                 if (currMsgShownForMinTime) {
+@@ -207,6 +215,10 @@ public class KeyguardIndicationRotateTextViewController extends
+                 && showAsap) {
+             if (mShowNextIndicationRunnable != null) {
+                 mShowNextIndicationRunnable.runImmediately();
++            } else if (mPinnedIndicationType != INDICATION_TYPE_NONE
++                    && !mIndicationQueue.isEmpty()) {
++                // nothing gets scheduled behind a pinned indication
++                showIndication(isPinActive() ? mPinnedIndicationType : mIndicationQueue.get(0));
+             } else {
+                 showIndication(INDICATION_TYPE_NONE);
+             }
+@@ -226,6 +238,64 @@ public class KeyguardIndicationRotateTextViewController extends
+         updateIndication(type, null, true);
+     }
+ 
++    /**
++     * Keeps the given indication on screen instead of rotating through the queue while pinned.
++     * Transient and biometric messages still show for a while, then the pinned indication comes
++     * back; the other ones wait until it is unpinned.
++     */
++    public void setIndicationPinned(@IndicationType int type, boolean pinned) {
++        if (!pinned && mPinnedIndicationType != type) {
++            return;
++        }
++        setPinnedIndication(pinned ? type : INDICATION_TYPE_NONE);
++    }
++
++    private void setPinnedIndication(@IndicationType int type) {
++        if (mPinnedIndicationType == type) {
++            return;
++        }
++        mPinnedIndicationType = type;
++        if (mIsDozing || mCurrIndicationType == INDICATION_TYPE_NONE) {
++            return;
++        }
++        if (isPinActive()) {
++            if (mCurrIndicationType == type) {
++                cancelScheduledIndication();
++            } else {
++                showPinnedIndication();
++            }
++        } else if (mIndicationQueue.size() > 1 && !isNextIndicationScheduled()) {
++            scheduleShowNextIndication(DEFAULT_INDICATION_SHOW_LENGTH);
++        }
++    }
++
++    private boolean isPinActive() {
++        return mPinnedIndicationType != INDICATION_TYPE_NONE
++                && mIndicationMessages.containsKey(mPinnedIndicationType);
++    }
++
++    private static boolean canInterruptPin(@IndicationType int type) {
++        return type == INDICATION_TYPE_TRANSIENT
++                || type == INDICATION_TYPE_BIOMETRIC_MESSAGE
++                || type == INDICATION_TYPE_BIOMETRIC_MESSAGE_FOLLOW_UP;
++    }
++
++    /** Shows the pinned indication now, or once the interrupting message was shown long enough. */
++    private void showPinnedIndication() {
++        if (mCurrIndicationType == mPinnedIndicationType) {
++            return;
++        }
++        if (!canInterruptPin(mCurrIndicationType)) {
++            showIndication(mPinnedIndicationType);
++        } else if (!isNextIndicationScheduled()) {
++            long shown = SystemClock.uptimeMillis() - mLastIndicationSwitch;
++            long length = Math.max(
++                    getMinVisibilityMillis(mIndicationMessages.get(mCurrIndicationType)),
++                    DEFAULT_INDICATION_SHOW_LENGTH);
++            scheduleShowNextIndication(Math.max(0, length - shown));
++        }
++    }
++
+     /**
+      * Show a transient message.
+      * Transient messages:
+@@ -295,7 +365,9 @@ public class KeyguardIndicationRotateTextViewController extends
+         }
+ 
+         // only schedule next indication if there's more than just this indication in the queue
+-        if (mCurrIndicationType != INDICATION_TYPE_NONE && mIndicationQueue.size() > 1) {
++        // and this one is not pinned
++        if (mCurrIndicationType != INDICATION_TYPE_NONE && mIndicationQueue.size() > 1
++                && !(isPinActive() && type == mPinnedIndicationType)) {
+             scheduleShowNextIndication(Math.max(
+                     getMinVisibilityMillis(mIndicationMessages.get(type)),
+                     DEFAULT_INDICATION_SHOW_LENGTH));
+@@ -344,6 +416,8 @@ public class KeyguardIndicationRotateTextViewController extends
+                     mIsDozing = isDozing;
+                     if (mIsDozing) {
+                         showIndication(INDICATION_TYPE_NONE);
++                    } else if (isPinActive()) {
++                        showIndication(mPinnedIndicationType);
+                     } else if (mIndicationQueue.size() > 0) {
+                         showIndication(mIndicationQueue.get(0));
+                     }
+@@ -363,6 +437,9 @@ public class KeyguardIndicationRotateTextViewController extends
+             mShowIndicationRunnable = () -> {
+                 int type = mIndicationQueue.size() == 0
+                         ? INDICATION_TYPE_NONE : mIndicationQueue.get(0);
++                if (isPinActive() && !canInterruptPin(type)) {
++                    type = mPinnedIndicationType;
++                }
+                 showIndication(type);
+             };
+             mCancelDelayedRunnable = mExecutor.executeDelayed(mShowIndicationRunnable, delay);
+@@ -388,6 +465,7 @@ public class KeyguardIndicationRotateTextViewController extends
+         pw.println("    currentStoredMessage=" + mView.getMessage());
+         pw.println("    dozing:" + mIsDozing);
+         pw.println("    queue:" + mIndicationQueue);
++        pw.println("    pinned:" + mPinnedIndicationType);
+         pw.println("    showNextIndicationRunnable:" + mShowNextIndicationRunnable);
+ 
+         if (hasIndications()) {
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java b/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
+index 9839fb3..b2031e0 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
+@@ -259,6 +259,8 @@ public class KeyguardIndicationController {
+     private int mChargingVoltageMv = -1;
+     private String mChargingEta = "--";
+     private String mChargingType = "Wired";
++    // Keep the charging line on the lock screen instead of rotating it with the owner info
++    private static final String PROP_CHARGING_PIN = "persist.sys.phh.keyguard_charging_pin";
+     private Pair<String, BiometricSourceType> mBiometricErrorMessageToShowOnScreenOn;
+     private Set<Integer> mCoExFaceAcquisitionMsgIdsToShow;
+     private final FaceHelpMessageDeferral mFaceAcquiredMessageDeferral;
+@@ -699,8 +701,11 @@ public class KeyguardIndicationController {
+                             .setTextColor(getInitialTextColorState())
+                             .build(),
+                     animate);
++            mRotateTextViewController.setIndicationPinned(INDICATION_TYPE_BATTERY,
++                    mPowerPluggedIn && SystemProperties.getBoolean(PROP_CHARGING_PIN, true));
+         } else {
+             mKeyguardLogger.log(TAG, LogLevel.DEBUG, "hide battery indication");
++            mRotateTextViewController.setIndicationPinned(INDICATION_TYPE_BATTERY, false);
+             // don't show the charging information
+             mRotateTextViewController.hideIndication(INDICATION_TYPE_BATTERY);
+         }

@@ -1,0 +1,35 @@
+From 1e410fbbf465b24f79b8154da57840b32ea136a9 Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 23:16:44 +0500
+Subject: [PATCH] SystemUI: fix close flash
+
+---
+ .../shade/NotificationPanelViewController.java       | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java b/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
+index 25c982366..b3bad7279 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
++++ b/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
+@@ -1912,9 +1912,15 @@ public final class NotificationPanelViewController implements
+         }
+         float alpha = 1f;
+         float translationY = 0f;
+-        if (isOnePiecePanel() && expandedHeight > 0) {
+-            alpha = MathUtils.constrainedMap(0f, 1f, 0.1f, 0.6f, mExpandedFraction);
+-            translationY = -(1f - mExpandedFraction) * 0.25f * mView.getHeight();
++        if (isOnePiecePanel()) {
++            if (expandedHeight > 0) {
++                alpha = MathUtils.constrainedMap(0f, 1f, 0.1f, 0.6f, mExpandedFraction);
++                translationY = -(1f - mExpandedFraction) * 0.25f * mView.getHeight();
++            } else {
++                // Fully closed: stay hidden. Resetting to 1 here made the panel flash back.
++                alpha = 0f;
++                translationY = -0.25f * mView.getHeight();
++            }
+         }
+         mNotificationContainerParent.forceHasOverlappingRendering(false);
+         mNotificationContainerParent.setAlpha(alpha);
+-- 
+2.43.0
+

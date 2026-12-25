@@ -1,0 +1,48 @@
+From 13cde38db8354a447ced03c55dc39d80da55fa9b Mon Sep 17 00:00:00 2001
+From: doze-off <viniciussadxxx@gmail.com>
+Date: Sat, 28 Nov 2026 22:23:48 +0000
+Subject: [PATCH 4/4] bpfnetmaps: keep system_server up when lpm_trie maps 
+ cannot be iterated on pre-4.16 kernels
+
+---
+ service/src/com/android/server/BpfNetMaps.java | 10 ++++++----
+ 1 file changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/service/src/com/android/server/BpfNetMaps.java b/service/src/com/android/server/BpfNetMaps.java
+index 97538a2..4961d53 100644
+--- a/service/src/com/android/server/BpfNetMaps.java
++++ b/service/src/com/android/server/BpfNetMaps.java
+@@ -676,7 +676,8 @@ public class BpfNetMaps {
+                 try {
+                     sLocalNetAccessMap.clear();
+                 } catch (ErrnoException e) {
+-                    throw new IllegalStateException("Failed to initialize local_net_access map", e);
++                    // [GSI] LPM_TRIE get_next_key needs 4.16+, older kernels return ENOTSUPP
++                    Log.w(TAG, "Unable to clear local_net_access map: " + e);
+                 }
+             }
+ 
+@@ -686,8 +687,8 @@ public class BpfNetMaps {
+             try {
+                 sLocalNetBlockedUidMap.clear();
+             } catch (ErrnoException e) {
+-                throw new IllegalStateException("Failed to initialize local_net_blocked_uid map",
+-                        e);
++                    // [GSI] same LPM_TRIE get_next_key limitation as local_net_access
++                    Log.w(TAG, "Unable to clear local_net_uid_host_allowlist map: " + e);
+             }
+ 
+             synchronized (sLocalNetAccessLock) {
+@@ -976,7 +977,8 @@ public class BpfNetMaps {
+         try {
+             ensureInitialized(context, deps);
+         } catch(Throwable t) {
+-            android.util.Log.e("PHH", "Failed initialization BpfMaps, doing without it", t);
++            // [GSI] the chunk map may be unopened, keep PermissionMonitor on the appid path
++            sPermissionMapUidMigrationEnabled = false;
+         }
+         mNetd = netd;
+         mDeps = deps;
+-- 
+2.43.0
+

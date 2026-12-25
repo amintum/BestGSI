@@ -1,0 +1,79 @@
+From 65c07358e59dc16eb06846ac370c43becf132733 Mon Sep 17 00:00:00 2001
+From: "Christopher A. Williamson" <contact@chrisaw.io>
+Date: Mon, 28 Sep 2026 09:16:30 +0100
+Subject: [PATCH] disable apexd mount_before_data, early vm and bt autonomous
+ repairing for the gsi
+
+these aosp_current features misbehave on the gsi fleet: apexd
+data-mount crashes on legacy vendor kernels and autonomous repairing
+wedges smp state machines. pure cp2a flag flips.
+
+[24.0: split out of RestlessOS 'disable unavailable mainline features
+for aosp_current'. Kept: the apexd mount_before_data flag and the two
+bluetooth autonomous repairing flags (new in cp2a, unset in bp4a, so
+this restores the 23.2 behaviour), and RELEASE_AVF_ENABLE_EARLY_VM.
+That flag (true since bp2a) makes apexd activate com.android.virt
+during apexd-bootstrap; its payload is erofs with a 32 KiB pcluster,
+which non-GKI 5.4 kernels cannot mount (big pcluster needs 5.13 or
+GKI backports), so apexd-bootstrap failed and init rebooted to the
+bootloader (Xiaomi MIX 4, 5.4.259). With the flag off virt is mounted
+in the normal apexd phase, a failure there does not stop the boot, and
+only early_virtmgr is dropped, which runs only for vendor early VMs.
+The ranging, AiSeal, anomaly detector and NPU manager flips stay out:
+this tree keeps those modules and they stay idle on the GSI.]
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../mount_before_data_flag_values.textproto                   | 2 +-
+ .../autonomous_repairing_initiation_flag_values.textproto     | 2 +-
+ .../bugfix_autonomous_repairing_flag_values.textproto         | 2 +-
+ flag_values/cp2a/RELEASE_AVF_ENABLE_EARLY_VM.textproto        | 4 ++++
+ 4 files changed, 7 insertions(+), 3 deletions(-)
+ create mode 100644 flag_values/cp2a/RELEASE_AVF_ENABLE_EARLY_VM.textproto
+
+diff --git a/aconfig/cp2a/com.android.apex.flags/mount_before_data_flag_values.textproto b/aconfig/cp2a/com.android.apex.flags/mount_before_data_flag_values.textproto
+index 56f7709..8d990f5 100644
+--- a/aconfig/cp2a/com.android.apex.flags/mount_before_data_flag_values.textproto
++++ b/aconfig/cp2a/com.android.apex.flags/mount_before_data_flag_values.textproto
+@@ -1,6 +1,6 @@
+ flag_value {
+   package: "com.android.apex.flags"
+   name: "mount_before_data"
+-  state: ENABLED
++  state: DISABLED
+   permission: READ_ONLY
+ }
+diff --git a/aconfig/cp2a/com.android.bluetooth.flags/autonomous_repairing_initiation_flag_values.textproto b/aconfig/cp2a/com.android.bluetooth.flags/autonomous_repairing_initiation_flag_values.textproto
+index 3082867..9f180f0 100644
+--- a/aconfig/cp2a/com.android.bluetooth.flags/autonomous_repairing_initiation_flag_values.textproto
++++ b/aconfig/cp2a/com.android.bluetooth.flags/autonomous_repairing_initiation_flag_values.textproto
+@@ -1,6 +1,6 @@
+ flag_value {
+   package: "com.android.bluetooth.flags"
+   name: "autonomous_repairing_initiation"
+-  state: ENABLED
++  state: DISABLED
+   permission: READ_ONLY
+ }
+diff --git a/aconfig/cp2a/com.android.bluetooth.flags/bugfix_autonomous_repairing_flag_values.textproto b/aconfig/cp2a/com.android.bluetooth.flags/bugfix_autonomous_repairing_flag_values.textproto
+index b5a555e..90b893e 100644
+--- a/aconfig/cp2a/com.android.bluetooth.flags/bugfix_autonomous_repairing_flag_values.textproto
++++ b/aconfig/cp2a/com.android.bluetooth.flags/bugfix_autonomous_repairing_flag_values.textproto
+@@ -1,6 +1,6 @@
+ flag_value {
+   package: "com.android.bluetooth.flags"
+   name: "bugfix_autonomous_repairing"
+-  state: ENABLED
++  state: DISABLED
+   permission: READ_ONLY
+ }
+diff --git a/flag_values/cp2a/RELEASE_AVF_ENABLE_EARLY_VM.textproto b/flag_values/cp2a/RELEASE_AVF_ENABLE_EARLY_VM.textproto
+new file mode 100644
+index 0000000..be4e209
+--- /dev/null
++++ b/flag_values/cp2a/RELEASE_AVF_ENABLE_EARLY_VM.textproto
+@@ -0,0 +1,4 @@
++name: "RELEASE_AVF_ENABLE_EARLY_VM"
++value {
++  bool_value: false
++}

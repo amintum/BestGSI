@@ -1,0 +1,70 @@
+From 11519d2773916484ad6aa866a336d8823524c12a Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 21:00:23 +0100
+Subject: [PATCH] treble_app: switch for the live charging details on the lock
+ screen
+
+Add "Live charging details on the lock screen" under Misc > User
+interface. It sets persist.sys.phh.keyguard_charging_details, which
+SystemUI reads on every refresh of the charging line, so it applies at
+once. The switch starts from the current property value.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/src/main/java/me/phh/treble/app/Misc.kt         | 6 ++++++
+ app/src/main/java/me/phh/treble/app/MiscSettings.kt | 1 +
+ app/src/main/res/xml/pref_misc.xml                  | 5 +++++
+ 3 files changed, 12 insertions(+)
+
+diff --git a/app/src/main/java/me/phh/treble/app/Misc.kt b/app/src/main/java/me/phh/treble/app/Misc.kt
+index bd0c81a..2980203 100644
+--- a/app/src/main/java/me/phh/treble/app/Misc.kt
++++ b/app/src/main/java/me/phh/treble/app/Misc.kt
+@@ -427,6 +427,11 @@ object Misc: EntryStartup {
+                 val value = sp.getBoolean(key, false)
+                 SystemProperties.set("persist.sys.phh.traffic_indicator_fallback", if (value) "false" else "true")
+             }
++            MiscSettings.keyguardChargingDetails -> {
++                // SystemUI reads it on every refresh, so it applies at once
++                val value = sp.getBoolean(key, true)
++                SystemProperties.set("persist.sys.phh.keyguard_charging_details", if (value) "true" else "false")
++            }
+         }
+     }
+ 
+@@ -447,6 +452,7 @@ object Misc: EntryStartup {
+         if (! sp.contains(MiscSettings.headsetFix))
+             sp.edit().putBoolean(MiscSettings.headsetFix, HuaweiSettings.enabled()).commit()
+         sp.edit().putBoolean(MiscSettings.sysbta, SystemProperties.getBoolean("persist.bluetooth.system_audio_hal.enabled", false)).apply()
++        sp.edit().putBoolean(MiscSettings.keyguardChargingDetails, SystemProperties.getBoolean("persist.sys.phh.keyguard_charging_details", true)).apply()
+         spListener.onSharedPreferenceChanged(sp, MiscSettings.headsetFix)
+         spListener.onSharedPreferenceChanged(sp, MiscSettings.bluetooth)
+         spListener.onSharedPreferenceChanged(sp, MiscSettings.displayFps)
+diff --git a/app/src/main/java/me/phh/treble/app/MiscSettings.kt b/app/src/main/java/me/phh/treble/app/MiscSettings.kt
+index 4046f7a..eedd07b 100644
+--- a/app/src/main/java/me/phh/treble/app/MiscSettings.kt
++++ b/app/src/main/java/me/phh/treble/app/MiscSettings.kt
+@@ -65,6 +65,7 @@ object MiscSettings : Settings {
+     val disableLeApcfExtended = "key_misc_disable_le_apcfe"
+     val treatVirtualSensorsAsReal = "key_misc_treat_virtual_sensors_as_real"
+     val bpfSpoofKernelVersion = "key_misc_bpf_spoof_kernel_version"
++    val keyguardChargingDetails = "key_misc_keyguard_charging_details"
+ 
+     override fun enabled() = true
+ }
+diff --git a/app/src/main/res/xml/pref_misc.xml b/app/src/main/res/xml/pref_misc.xml
+index 9692f4c..3b6ab37 100644
+--- a/app/src/main/res/xml/pref_misc.xml
++++ b/app/src/main/res/xml/pref_misc.xml
+@@ -81,6 +81,11 @@
+             android:title="Set quick settings clock right padding"
+             android:inputType="number"
+             android:summary="Requires a SystemUI restart" />
++        <SwitchPreference
++            android:defaultValue="true"
++            android:key="key_misc_keyguard_charging_details"
++            android:title="Live charging details on the lock screen"
++            android:summary="While charging, show the exact battery level, charger type, charging power and time to full, updated live" />
+     </PreferenceCategory>
+     <PreferenceCategory android:title="Display">
+         <ListPreference

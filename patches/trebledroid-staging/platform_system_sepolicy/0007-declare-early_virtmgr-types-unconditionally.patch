@@ -1,0 +1,75 @@
+From d9c27c12efa7412d7ab67b5728075ff2c23389a2 Mon Sep 17 00:00:00 2001
+From: "Christopher A. Williamson" <contact@chrisaw.io>
+Date: Sun, 27 Sep 2026 08:02:03 +0100
+Subject: [PATCH] declare early_virtmgr types unconditionally
+
+early_virtmgr_exec and early_virtmgr_vendor are declared inside an
+is_flag_enabled(RELEASE_AVF_ENABLE_EARLY_VM) guard, but private/domain.te
+references -early_virtmgr_exec and private/early_virtmgr.te references
+early_virtmgr_vendor unconditionally. with the flag off (as the gsi now
+does to keep apexd bootstrap off erofs-less vendor kernels) checkpolicy
+fails with 'unknown type early_virtmgr_exec'.
+
+declare the types unconditionally: with the flag off the types simply
+have no associated files or transitions beyond the attribute, and with
+the flag on the resulting policy is identical to the gated form.
+
+[24.0: goes with platform_build_release 0002, which turns
+RELEASE_AVF_ENABLE_EARLY_VM off for cp2a; without this the build stops
+at plat_sepolicy.cil. The same guard is dropped in
+prebuilts/api/202604/public/early_virtmgr.te too: cp2a has a frozen
+vendor API (RELEASE_BOARD_API_LEVEL_FROZEN), so se_freeze_test, which
+selinux_policy_system pulls into the GSI, compares the public types
+with the 202604 prebuilt built with the same flags, and with only
+public/ changed it fails with "public types were added:
+early_virtmgr_exec, early_virtmgr_vendor". Guarding the users in
+private/ instead is not an option: private/compat/202504/202504.cil
+(and plat_202404.cil built on top of it) maps both types, and init
+compiles that mapping on vendors at API 202504 and older. Checked with
+checkpolicy, secilc and sepolicy_freeze_test.py, flag off and on; with
+the flag on the binary policy is unchanged.]
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ prebuilts/api/202604/public/early_virtmgr.te | 12 +++++-------
+ public/early_virtmgr.te                      | 10 ++++------
+ 2 files changed, 9 insertions(+), 13 deletions(-)
+
+diff --git a/prebuilts/api/202604/public/early_virtmgr.te b/prebuilts/api/202604/public/early_virtmgr.te
+index b2c2c17..d6a24ec 100644
+--- a/prebuilts/api/202604/public/early_virtmgr.te
++++ b/prebuilts/api/202604/public/early_virtmgr.te
+@@ -1,10 +1,8 @@
+-is_flag_enabled(RELEASE_AVF_ENABLE_EARLY_VM, `
+-    # Domain for a child process that manages early VMs available before /data mount, on behalf of
+-    # its parent.
+-    until_board_api(202604, `type early_virtmgr, domain, coredomain;')
+-    starting_at_board_api(202604, `type early_virtmgr_vendor, domain, coredomain, early_virtmgr_domain;')
+-    type early_virtmgr_exec, system_file_type, exec_type, file_type;
+-')
++# Domain for a child process that manages early VMs available before /data mount, on behalf of
++# its parent.
++until_board_api(202604, `type early_virtmgr, domain, coredomain;')
++starting_at_board_api(202604, `type early_virtmgr_vendor, domain, coredomain, early_virtmgr_domain;')
++type early_virtmgr_exec, system_file_type, exec_type, file_type;
+ 
+ # system/sepolicy/public is for vendor-facing type and attribute definitions.
+ # DO NOT ADD allow, neverallow, or dontaudit statements here.
+diff --git a/public/early_virtmgr.te b/public/early_virtmgr.te
+index 3280692..97996aa 100644
+--- a/public/early_virtmgr.te
++++ b/public/early_virtmgr.te
+@@ -1,9 +1,7 @@
+-is_flag_enabled(RELEASE_AVF_ENABLE_EARLY_VM, `
+-    # Domain for a child process that manages early VMs available before /data mount, on behalf of
+-    # its parent.
+-    type early_virtmgr_vendor, domain, coredomain, early_virtmgr_domain;
+-    type early_virtmgr_exec, system_file_type, exec_type, file_type;
+-')
++# Domain for a child process that manages early VMs available before /data mount, on behalf of
++# its parent.
++type early_virtmgr_vendor, domain, coredomain, early_virtmgr_domain;
++type early_virtmgr_exec, system_file_type, exec_type, file_type;
+ 
+ # system/sepolicy/public is for vendor-facing type and attribute definitions.
+ # DO NOT ADD allow, neverallow, or dontaudit statements here.

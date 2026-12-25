@@ -1,0 +1,61 @@
+From 02ba4aeda618469f0ac3b934cc17533d81d0e45a Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 12:50:50 +0100
+Subject: [PATCH] camera: keep system cameras that are not real cameras hidden
+
+persist.sys.phh.include_all_cameras (treble app "Expose Aux cameras")
+turns every SYSTEM_CAMERA into a public one, so vendors that mark an
+ordinary lens as a system camera still show it to apps. But it also
+opens system cameras that only exist for the vendor camera app. The
+POCO X7 Pro has two of them: 12000x9000, facing EXTERNAL, capabilities
+PRIVATE/YUV_REPROCESSING and BURST_CAPTURE only, without
+BACKWARD_COMPATIBLE and without the characteristics that come with it.
+Open Camera picks one when switching from the front to the back camera
+and crashes on the missing STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES.
+
+Keep a system camera system-only unless it is BACKWARD_COMPATIBLE, so
+the switch still exposes usable lenses and nothing else.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I964745ef1a48e51feeb718089d01c68571e20f04
+---
+ .../common/CameraProviderManager.cpp          | 23 +++++++++++++------
+ 1 file changed, 16 insertions(+), 7 deletions(-)
+
+diff --git a/services/camera/libcameraservice/common/CameraProviderManager.cpp b/services/camera/libcameraservice/common/CameraProviderManager.cpp
+index 440e9bca0e..8feef92a56 100644
+--- a/services/camera/libcameraservice/common/CameraProviderManager.cpp
++++ b/services/camera/libcameraservice/common/CameraProviderManager.cpp
+@@ -1159,13 +1159,22 @@ SystemCameraKind CameraProviderManager::ProviderInfo::DeviceInfo3::getSystemCame
+ 
+     // Go through the capabilities and check if it has
+     // ANDROID_REQUEST_AVAILABLE_CAPABILITIES_SYSTEM_CAMERA
+-    if(!property_get_bool("persist.sys.phh.include_all_cameras", false)) {
+-        for (size_t i = 0; i < entryCap.count; ++i) {
+-            uint8_t capability = entryCap.data.u8[i];
+-            if (capability == ANDROID_REQUEST_AVAILABLE_CAPABILITIES_SYSTEM_CAMERA) {
+-                return SystemCameraKind::SYSTEM_ONLY_CAMERA;
+-            }
+-        }
++    bool systemCamera = false;
++    bool backwardCompatible = false;
++    for (size_t i = 0; i < entryCap.count; ++i) {
++        uint8_t capability = entryCap.data.u8[i];
++        if (capability == ANDROID_REQUEST_AVAILABLE_CAPABILITIES_SYSTEM_CAMERA) {
++            systemCamera = true;
++        } else if (capability == ANDROID_REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE) {
++            backwardCompatible = true;
++        }
++    }
++    // persist.sys.phh.include_all_cameras opens system cameras to apps, but only real cameras:
++    // one without BACKWARD_COMPATIBLE (such as the 12000x9000 EXTERNAL ones of the POCO X7 Pro)
++    // lacks the characteristics apps rely on and crashes them
++    if (systemCamera && (!backwardCompatible
++            || !property_get_bool("persist.sys.phh.include_all_cameras", false))) {
++        return SystemCameraKind::SYSTEM_ONLY_CAMERA;
+     }
+     return SystemCameraKind::PUBLIC;
+ }
+-- 
+2.47.3
+

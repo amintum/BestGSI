@@ -1,0 +1,268 @@
+From 58bb3eb6c52f562c776cf1d7023ff3aeed129c5c Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 20:55:49 +0100
+Subject: [PATCH] SystemUI: show live charging details on the lock screen
+
+While the phone charges and the lock screen is on, replace the charging
+line with "41.52% | USB_PD: 37.15W | ETA: 52 min":
+
+- the exact level, from the charge counter and the full charge capacity
+- the charger type that Xiaomi kernels report in
+  /sys/class/power_supply/usb/real_type (USB_PD, HVCHG, DCP, ...), or
+  Wired/Wireless/Dock elsewhere
+- the charging power, battery current times battery voltage
+- the time to full charge from BatteryStats
+
+The charge counter and the battery current are read every 200 ms, so a
+new fuel gauge sample (about one a second on the POCO X7 Pro) shows
+almost at once and none is skipped. The full charge capacity and the
+voltage (from the sticky battery intent), the charger type and the time
+to full change slowly and are read once a second; the text changes only
+when one of the values does.
+
+The values are read on the background executor and the text is replaced
+in place, without the fade of a new indication or a restart of the
+rotation. AOD keeps the stock text and nothing refreshes with the screen
+off. persist.sys.phh.keyguard_charging_details=false turns it off.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I22ac5debbd75b36d8cdb67d6ccf28717b73baa1b
+---
+ ...ardIndicationRotateTextViewController.java |  18 +++
+ .../KeyguardIndicationController.java         | 139 ++++++++++++++++++
+ 2 files changed, 157 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardIndicationRotateTextViewController.java b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardIndicationRotateTextViewController.java
+index edfe040..f4ac01f 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardIndicationRotateTextViewController.java
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardIndicationRotateTextViewController.java
+@@ -130,6 +130,24 @@ public class KeyguardIndicationRotateTextViewController extends
+      *                      the text associated with this type is updated and will show when its
+      *                      turn in the IndicationQueue comes around.
+      */
++    /**
++     * Replaces the text of a queued indication without animating it or restarting the rotation,
++     * for messages that refresh several times a second (the live charging details).
++     */
++    public void updateIndicationText(@IndicationType int type, KeyguardIndication newIndication) {
++        if (!mIndicationMessages.containsKey(type) || newIndication == null
++                || TextUtils.isEmpty(newIndication.getMessage())) {
++            updateIndication(type, newIndication, false);
++            return;
++        }
++        mIndicationMessages.put(type, newIndication);
++        if (!mIsDozing && mCurrIndicationType == type
++                && !TextUtils.equals(mCurrMessage, newIndication.getMessage())) {
++            mCurrMessage = newIndication.getMessage();
++            mView.switchIndication(mCurrMessage, newIndication, false, null);
++        }
++    }
++
+     public void updateIndication(@IndicationType int type, KeyguardIndication newIndication,
+             boolean showAsap) {
+         if (type == INDICATION_TYPE_REVERSE_CHARGING) {
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java b/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
+index 78b0da5..9839fb3 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
+@@ -67,10 +67,13 @@ import android.content.res.Resources;
+ import android.graphics.Color;
+ import android.hardware.biometrics.BiometricSourceType;
+ import android.os.BatteryManager;
++import android.os.FileUtils;
+ import android.os.Handler;
+ import android.os.Looper;
+ import android.os.Message;
+ import android.os.RemoteException;
++import android.os.SystemClock;
++import android.os.SystemProperties;
+ import android.os.UserHandle;
+ import android.os.UserManager;
+ import android.text.TextUtils;
+@@ -132,8 +135,11 @@ import com.android.systemui.util.wakelock.WakeLock;
+ 
+ import dagger.Lazy;
+ 
++import java.io.File;
++import java.io.IOException;
+ import java.io.PrintWriter;
+ import java.text.NumberFormat;
++import java.util.Locale;
+ import java.util.Set;
+ import java.util.function.Consumer;
+ 
+@@ -234,6 +240,25 @@ public class KeyguardIndicationController {
+     private int mBatteryLevel = -1;
+     private boolean mBatteryPresent = true;
+     protected long mChargingTimeRemaining;
++    // Live charging details on the lock screen: exact level, charger type, power and time to
++    // full, refreshed while the lock screen shows and the phone charges.
++    private static final String PROP_CHARGING_DETAILS = "persist.sys.phh.keyguard_charging_details";
++    // Charger type of Xiaomi kernels (USB_PD, HVCHG, DCP, ...)
++    private static final String CHARGER_TYPE_PATH = "/sys/class/power_supply/usb/real_type";
++    // The charge counter and the battery current are read on every tick, so a new fuel gauge
++    // sample shows within 200 ms. Capacity, voltage, charger type and time to full change slowly
++    // and are read once a second.
++    private static final long CHARGING_DETAILS_REFRESH_MS = 200;
++    private static final long CHARGING_DETAILS_SLOW_REFRESH_MS = 1000;
++    private String mChargingDetails;
++    private boolean mChargingDetailsScheduled;
++    // The slow values, only touched on the background executor
++    private long mChargingSlowReadMs = -1;
++    private long mChargingIntentChargeUah = -1;
++    private int mChargingFullUah = -1;
++    private int mChargingVoltageMv = -1;
++    private String mChargingEta = "--";
++    private String mChargingType = "Wired";
+     private Pair<String, BiometricSourceType> mBiometricErrorMessageToShowOnScreenOn;
+     private Set<Integer> mCoExFaceAcquisitionMsgIdsToShow;
+     private final FaceHelpMessageDeferral mFaceAcquiredMessageDeferral;
+@@ -270,6 +295,7 @@ public class KeyguardIndicationController {
+         @Override
+         public void onScreenTurnedOn() {
+             mHandler.removeMessages(MSG_RESET_ERROR_MESSAGE_ON_SCREEN_ON);
++            scheduleChargingDetails(0);
+             if (mBiometricErrorMessageToShowOnScreenOn != null) {
+                 String followUpMessage = mFaceLockedOutThisAuthSession
+                         ? faceLockedOutFollowupMessage() : null;
+@@ -659,6 +685,7 @@ public class KeyguardIndicationController {
+ 
+     private void updateLockScreenBatteryMsg(boolean animate) {
+         if (mBatteryPresent && (mPowerPluggedIn || mEnableBatteryDefender)) {
++            scheduleChargingDetails(0);
+             String powerIndication = computePowerIndication();
+             if (DEBUG_CHARGING_SPEED) {
+                 powerIndication += ",  " + (mChargingWattage / 1000) + " mW";
+@@ -1247,6 +1274,9 @@ public class KeyguardIndicationController {
+         if (mPowerCharged) {
+             return mContext.getResources().getString(R.string.keyguard_charged);
+         }
++        if (mChargingDetails != null && !mDozing) {
++            return mChargingDetails;
++        }
+ 
+         String percentage = NumberFormat.getPercentInstance().format(mBatteryLevel / 100f);
+         if (mBatteryDead) {
+@@ -1297,6 +1327,111 @@ public class KeyguardIndicationController {
+         }
+     }
+ 
++    private boolean wantChargingDetails() {
++        return mPowerPluggedIn && !mPowerCharged && !mBatteryDefender && !mIncompatibleCharger
++                && mVisible && !mDozing && mKeyguardStateController.isShowing()
++                && mScreenLifecycle.getScreenState() == SCREEN_ON
++                && SystemProperties.getBoolean(PROP_CHARGING_DETAILS, true);
++    }
++
++    private void scheduleChargingDetails(long delayMs) {
++        if (mChargingDetailsScheduled || !wantChargingDetails()) {
++            return;
++        }
++        mChargingDetailsScheduled = true;
++        final int level = mBatteryLevel;
++        final boolean wireless = mPowerPluggedInWireless;
++        final boolean dock = mPowerPluggedInDock;
++        // A new run (screen on, charger plugged in) starts with fresh slow values
++        final boolean fresh = delayMs == 0;
++        mBackgroundExecutor.executeDelayed(() -> {
++            final String details = readChargingDetails(level, wireless, dock, fresh);
++            mExecutor.execute(() -> onChargingDetails(details));
++        }, delayMs);
++    }
++
++    private void onChargingDetails(String details) {
++        mChargingDetailsScheduled = false;
++        if (!wantChargingDetails()) {
++            if (mChargingDetails != null) {
++                mChargingDetails = null;
++                updateDeviceEntryIndication(false);
++            }
++            return;
++        }
++        if (!TextUtils.equals(details, mChargingDetails)) {
++            mChargingDetails = details;
++            mRotateTextViewController.updateIndicationText(INDICATION_TYPE_BATTERY,
++                    new KeyguardIndication.Builder()
++                            .setMessage(computePowerIndication())
++                            .setTextColor(getInitialTextColorState())
++                            .build());
++        }
++        scheduleChargingDetails(CHARGING_DETAILS_REFRESH_MS);
++    }
++
++    /** Runs on the background executor: binder calls and a sysfs read. */
++    private String readChargingDetails(int level, boolean wireless, boolean dock, boolean fresh) {
++        final long now = SystemClock.elapsedRealtime();
++        if (fresh || mChargingSlowReadMs < 0
++                || now - mChargingSlowReadMs >= CHARGING_DETAILS_SLOW_REFRESH_MS) {
++            readSlowChargingDetails(wireless, dock);
++            mChargingSlowReadMs = now;
++        }
++        final BatteryManager batteryManager = mContext.getSystemService(BatteryManager.class);
++        long chargeUah = batteryManager != null ? batteryManager.getLongProperty(
++                BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) : Long.MIN_VALUE;
++        if (chargeUah == Long.MIN_VALUE) {
++            chargeUah = mChargingIntentChargeUah;
++        }
++        final long currentUa = batteryManager != null ? batteryManager.getLongProperty(
++                BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) : Long.MIN_VALUE;
++
++        final String percent = chargeUah > 0 && mChargingFullUah > 0
++                ? String.format(Locale.US, "%.2f%%",
++                        Math.min(100.0, chargeUah * 100.0 / mChargingFullUah))
++                : level + "%";
++        final String power = currentUa != Long.MIN_VALUE && mChargingVoltageMv > 0
++                ? String.format(Locale.US, "%.2fW",
++                        Math.abs(currentUa) * (double) mChargingVoltageMv / 1_000_000_000.0)
++                : "?";
++        return percent + " | " + mChargingType + ": " + power + " | ETA: " + mChargingEta;
++    }
++
++    /** Runs on the background executor: the sticky battery intent, BatteryStats and sysfs. */
++    private void readSlowChargingDetails(boolean wireless, boolean dock) {
++        final Intent battery = mContext.registerReceiver(null,
++                new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
++        mChargingIntentChargeUah = battery != null
++                ? battery.getIntExtra(BatteryManager.EXTRA_CHARGE_COUNTER, -1) : -1;
++        mChargingFullUah = battery != null
++                ? battery.getIntExtra(BatteryManager.EXTRA_MAXIMUM_CAPACITY, -1) : -1;
++        mChargingVoltageMv = battery != null
++                ? battery.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1) : -1;
++        long timeMs = -1;
++        try {
++            timeMs = mBatteryInfo.computeChargeTimeRemaining();
++        } catch (RemoteException e) {
++            // keep it unknown
++        }
++        mChargingEta = timeMs > 0
++                ? Formatter.formatShortElapsedTimeRoundingUpToMinutes(mContext, timeMs) : "--";
++        mChargingType = chargerType(wireless, dock);
++    }
++
++    private static String chargerType(boolean wireless, boolean dock) {
++        try {
++            final String type = FileUtils.readTextFile(new File(CHARGER_TYPE_PATH), 32, null)
++                    .trim();
++            if (!type.isEmpty() && !"Unknown".equalsIgnoreCase(type)) {
++                return type;
++            }
++        } catch (IOException | SecurityException e) {
++            // not a Xiaomi kernel, or SELinux keeps SystemUI out
++        }
++        return wireless ? "Wireless" : dock ? "Dock" : "Wired";
++    }
++
+     public void setStatusBarKeyguardViewManager(
+             StatusBarKeyguardViewManager statusBarKeyguardViewManager) {
+         mStatusBarKeyguardViewManager = statusBarKeyguardViewManager;
+@@ -1456,6 +1591,10 @@ public class KeyguardIndicationController {
+                 mChargingTimeRemaining = -1;
+             }
+ 
++            if (!mPowerPluggedIn || mPowerCharged) {
++                mChargingDetails = null;
++            }
++
+             mKeyguardLogger.logRefreshBatteryInfo(isChargingOrFull, mPowerPluggedIn, mBatteryLevel,
+                     mBatteryDefender);
+             updateDeviceEntryIndication(!wasPluggedIn && mPowerPluggedInWired);

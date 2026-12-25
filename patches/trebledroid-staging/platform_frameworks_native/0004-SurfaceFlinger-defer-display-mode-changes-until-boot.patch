@@ -1,0 +1,53 @@
+From 16d17669fd40fba73cf71cd6182216d19284e459 Mon Sep 17 00:00:00 2001
+From: "Christopher A. Williamson" <contact@chrisaw.io>
+Date: Sat, 21 Mar 2026 23:02:19 +0000
+Subject: [PATCH 04/7] SurfaceFlinger: defer display mode changes until boot is
+ finished
+
+The upstream boot guard in initiateDisplayModeChanges is gated on the
+synced_resolution_switch aconfig flag. On AP4A this flag defaults to
+false, making the guard a no-op -- mode changes can reach the HWC
+before the display pipeline is stable.
+
+On GSI targets with multi-rate displays (e.g. Xiaomi garnet at
+60/90/120 Hz), display mode state persisted from a previous boot causes
+SF to request a mode switch on the very first frame after display
+bring-up. Qualcomm's DSI driver rejects Dynamic Mode Switch (DMS)
+before the first frame is committed:
+
+  [drm:dsi_display_prepare [msm_drm]] *ERROR* DMS not supported on first frame
+
+This leaves the display in a corrupted state on every boot after the
+first.
+
+Remove the flag gate so mode changes are unconditionally deferred until
+mBootStage == FINISHED. DisplayManager re-requests the preferred mode
+once boot completes and the pipeline is stable.
+
+LineageOS 24.0: upstream dropped the boot-stage gate from
+initiateDisplayModeChanges() entirely, so re-add it unconditionally.
+---
+ services/surfaceflinger/SurfaceFlinger.cpp | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/services/surfaceflinger/SurfaceFlinger.cpp b/services/surfaceflinger/SurfaceFlinger.cpp
+index 3cb58ab..5393871 100644
+--- a/services/surfaceflinger/SurfaceFlinger.cpp
++++ b/services/surfaceflinger/SurfaceFlinger.cpp
+@@ -1645,6 +1645,16 @@ void SurfaceFlinger::applyActiveMode(display::DisplayModeRequest&& activeMode) {
+ }
+ 
+ void SurfaceFlinger::initiateDisplayModeChanges() {
++    // [GSI] Unconditionally defer ALL display mode changes until boot is finished.
++    // Upstream no longer gates this function on the boot stage at all. On GSI targets with
++    // multi-rate displays (e.g. garnet 60/90/120 Hz), persisted mode state from a previous boot
++    // can cause SF to request a mode change on the very first frame. Qualcomm's DSI driver
++    // rejects DMS (dynamic mode switch) before the first frame is committed, producing
++    // graphical corruption.
++    if (mBootStage != BootStage::FINISHED) [[unlikely]] {
++        return;
++    }
++
+     SFTRACE_CALL();
+ 
+     std::vector<PhysicalDisplayId> processedDisplayIds;

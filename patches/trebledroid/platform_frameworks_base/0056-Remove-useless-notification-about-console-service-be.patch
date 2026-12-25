@@ -1,0 +1,23 @@
+From c09dc67ac6186201acfdfcb71ca2e83f5510e84b Mon Sep 17 00:00:00 2001
+From: Pierre-Hugues Husson <phh@phh.me>
+Date: Fri, 11 Dec 2020 14:41:09 +0100
+Subject: [PATCH 15/53] Remove useless notification about "console" service being running
+
+---
+ .../java/com/android/server/am/ActivityManagerService.java     | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/services/core/java/com/android/server/am/ActivityManagerService.java b/services/core/java/com/android/server/am/ActivityManagerService.java
+index e63c7c7..d2910da 100644
+--- a/services/core/java/com/android/server/am/ActivityManagerService.java
++++ b/services/core/java/com/android/server/am/ActivityManagerService.java
+@@ -6012,8 +6012,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+                     });
+             mUserController.scheduleStartProfiles();
+         }
+-        // UART is on if init's console service is running, send a warning notification.
+-        showConsoleNotificationIfActive();
++        // Disabled for TrebleDroid - GSIs don't need the "console" service notification
+         showMteOverrideNotificationIfActive();
+ 
+         t.traceEnd();

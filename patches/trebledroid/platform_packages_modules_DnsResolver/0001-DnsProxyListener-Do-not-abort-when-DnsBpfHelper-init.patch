@@ -1,0 +1,54 @@
+From 344fd581562dbeda8be57603a6ab45945524f8f1 Mon Sep 17 00:00:00 2001
+From: doze-off <viniciussadxxx@gmail.com>
+Date: Sat, 28 Nov 2026 19:58:00 +0000
+Subject: [PATCH] DnsProxyListener: Do not abort when DnsBpfHelper init fails
+
+On kernels without the required BPF programs/maps, DnsBpfHelper::init()
+returns an error, causing DnsProxyListener to abort() and netd to crash
+(SIGABRT), preventing the device from booting.
+
+Instead of aborting, log a warning and continue without BPF. Also track
+BPF availability in a global flag so isUidNetworkingBlocked() fails open
+(returns false) when BPF is unavailable, avoiding unintended DNS blocks.
+
+Fixes: bootloop on kernels lacking netd_shared BPF programs/maps.
+
+Change-Id: I5b2b7c5cd3c2616453b22aad914334cd4bc0c05e
+---
+ DnsProxyListener.cpp | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/DnsProxyListener.cpp b/DnsProxyListener.cpp
+index f55d2c5d..c6823bc9 100644
+--- a/DnsProxyListener.cpp
++++ b/DnsProxyListener.cpp
+@@ -685,9 +685,11 @@ std::string makeThreadName(unsigned netId, uint32_t uid) {
+ extern "C" int ADnsHelper_init();
+ extern "C" int ADnsHelper_isUidNetworkingBlocked(uid_t, bool);
+ 
++static bool gDnsBpfReady = false;
++
+ bool isUidNetworkingBlocked(uid_t uid, unsigned netId) {
+     static const bool hasBPF = isAtLeastT();  // Related BPF maps were only mainlined from T.
+-    if (!hasBPF) return false;
++    if (!hasBPF || !gDnsBpfReady) return false;
+ 
+     // The enforceDnsUid is an OEM feature that sets DNS packet with AID_DNS instead of the
+     // application's UID. Its DNS packets are not subject to certain network restriction features.
+@@ -717,7 +719,12 @@ DnsProxyListener::DnsProxyListener() : FrameworkListener(SOCKET_NAME) {
+     mGetDnsNetIdCommand = std::make_unique<GetDnsNetIdCommand>();
+     registerCmd(mGetDnsNetIdCommand.get());
+ 
+-    if (ADnsHelper_init()) abort();
++    if (ADnsHelper_init()) {
++        LOG(WARNING) << "DnsBpfHelper init failed (BPF unavailable), continuing without BPF";
++        gDnsBpfReady = false;
++    } else {
++        gDnsBpfReady = true;
++    }
+ }
+ 
+ void DnsProxyListener::Handler::spawn() {
+-- 
+2.43.0
+

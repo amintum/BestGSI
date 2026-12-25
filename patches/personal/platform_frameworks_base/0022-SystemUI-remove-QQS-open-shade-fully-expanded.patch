@@ -1,0 +1,103 @@
+From 170cb3f8b9af8dca3caf85d5384c84f2be61a3bf Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 03:00:04 +0500
+Subject: [PATCH] SystemUI: remove QQS stage, open shade fully expanded
+
+---
+ .../qs/composefragment/QSFragmentCompose.kt   | 26 +++----------------
+ .../NotificationPanelViewController.java      | 11 ++++++++
+ .../shade/QuickSettingsControllerImpl.java    |  4 +++
+ 3 files changed, 19 insertions(+), 22 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+index f9b472630..c65a7f48b 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+@@ -1102,10 +1102,8 @@ object SceneKeys {
+         get() = "[from=${fromContent.debugName}, to=${toContent.debugName}]"
+ 
+     fun QSFragmentComposeViewModel.QSExpansionState.toIdleSceneKey(): SceneKey {
+-        return when {
+-            progress < 0.5f -> QuickQuickSettings
+-            else -> QuickSettings
+-        }
++        // No QQS: always show the full panel.
++        return QuickSettings
+     }
+ 
+     val QqsTileElementMatcher =
+@@ -1138,25 +1136,9 @@ private suspend fun synchronizeQsState(
+             } else if (!editMode && state.currentScene == SceneKeys.EditMode) {
+                 state.setTargetScene(SceneKeys.QuickSettings, animationScope)?.second?.join()
+             }
++            // No QQS: ignore the drag progress and keep the full panel.
+             if (!editMode) {
+-                when (progress) {
+-                    0f -> snapTo(QuickQuickSettings)
+-                    1f -> snapTo(QuickSettings)
+-                    else -> {
+-                        val transition = currentTransition
+-                        if (transition != null) {
+-                            transition.progress = progress
+-                            return@collectLatest
+-                        }
+-
+-                        val newTransition =
+-                            ExpansionTransition(progress).also { currentTransition = it }
+-                        state.startTransitionImmediately(
+-                            animationScope = animationScope,
+-                            transition = newTransition,
+-                        )
+-                    }
+-                }
++                state.snapTo(SceneKeys.QuickSettings)
+             }
+         }
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java b/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
+index 90f9eeb18..d604743e5 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
++++ b/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
+@@ -1393,6 +1393,11 @@ public final class NotificationPanelViewController implements
+         if (mSplitShadeEnabled && (isShadeFullyExpanded() || isExpandingOrCollapsing())) {
+             return;
+         }
++        // No QQS: "open notifications" also opens the full panel.
++        if (mBarState == SHADE && !mSplitShadeEnabled && mQsController.isExpansionEnabled()) {
++            expandToQs();
++            return;
++        }
+         if (mQsController.getExpanded()) {
+             mQsController.flingQs(0, FLING_COLLAPSE);
+         } else {
+@@ -2120,6 +2125,12 @@ public final class NotificationPanelViewController implements
+ 
+     private void onTrackingStarted() {
+         endClosing();
++        // No QQS: a swipe that starts from a closed shade goes straight to full QS.
++        if (mBarState == SHADE && !mSplitShadeEnabled && isFullyCollapsed()
++                && mQsController.isExpansionEnabled()) {
++            mQsController.setExpandImmediate(true);
++            setShowShelfOnly(true);
++        }
+         mShadeRepository.setLegacyShadeTracking(true);
+         if (mTrackingStartedListener != null) {
+             mTrackingStartedListener.onTrackingStarted();
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java b/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java
+index aca00f244..53eb5158c 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java
++++ b/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java
+@@ -735,6 +735,10 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+         if (event != null && isTrackpadThreeFingerSwipe(event)) {
+             return false;
+         }
++        // No QQS: in the unlocked shade, never drag between QS and QQS.
++        if (mBarState == SHADE && !mSplitShadeEnabled) {
++            return false;
++        }
+         boolean keyguardShowing = mBarState == KEYGUARD;
+         if (!isExpansionEnabled() || mCollapsedOnDown || (keyguardShowing
+                 && mKeyguardBypassController.getBypassEnabled() && !Flags.expandQsBypassEnabled())
+-- 
+2.43.0
+

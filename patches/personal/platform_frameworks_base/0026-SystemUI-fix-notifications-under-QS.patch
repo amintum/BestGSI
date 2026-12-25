@@ -1,0 +1,252 @@
+From 94214620950979c6c804913389e7f2688a6d0c5c Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 15:55:32 +0500
+Subject: [PATCH] SystemUI: fix notifications under QS
+
+Apply the user-supplied fix for the unlocked shade notification list.
+---
+ .../qs/composefragment/QSFragmentCompose.kt   | 12 ++++++--
+ .../viewmodel/QSFragmentComposeViewModel.kt   |  3 ++
+ .../NotificationPanelViewController.java      | 13 +++++++++
+ .../shade/QuickSettingsControllerImpl.java    | 29 +++++++++++++++----
+ .../stack/NotificationStackScrollLayout.java  | 24 +++++++++++++++
+ ...tificationStackScrollLayoutController.java |  5 ++++
+ 6 files changed, 77 insertions(+), 9 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+index 4a4516030..306191267 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+@@ -77,6 +77,7 @@ import androidx.compose.ui.layout.approachLayout
+ import androidx.compose.ui.layout.layout
+ import androidx.compose.ui.layout.onLayoutRectChanged
+ import androidx.compose.ui.layout.onPlaced
++import androidx.compose.ui.layout.onGloballyPositioned
+ import androidx.compose.ui.layout.onSizeChanged
+ import androidx.compose.ui.layout.positionInRoot
+ import androidx.compose.ui.layout.positionOnScreen
+@@ -490,7 +491,7 @@ constructor(
+         // The QS view fills the whole shade; the notifications must start at the bottom of the
+         // actual QS content (header spacer + brightness + tiles + "show more" footer), which is
+         // the measured height of the scroll content.
+-        return (view?.top ?: 0) + viewModel.qsScrollHeight
++        return (view?.top ?: 0) + viewModel.qsContentHeight
+     }
+ 
+     override fun setHeightOverride(desiredHeight: Int) {
+@@ -674,8 +675,8 @@ constructor(
+                         lastQqsHeight = viewModel.qqsHeight
+                         qqsHeightListener.value?.onQqsHeightChanged()
+                     }
+-                    if (lastQsScrollHeight != viewModel.qsScrollHeight) {
+-                        lastQsScrollHeight = viewModel.qsScrollHeight
++                    if (lastQsScrollHeight != viewModel.qsContentHeight) {
++                        lastQsScrollHeight = viewModel.qsContentHeight
+                         contentHeightListener.value?.onQsContentHeightChanged()
+                     }
+                 }
+@@ -954,6 +955,11 @@ constructor(
+                             modifier =
+                                 Modifier.fillMaxWidth()
+                                     .sysuiResTag(ResIdTags.quickSettingsPanel)
++                                    .onGloballyPositioned {
++                                        viewModel.qsContentHeight =
++                                            (it.positionInRoot().y + it.size.height).toInt() +
++                                                scrollState.value
++                                    }
+                                     .padding(
+                                         top = QuickSettingsShade.Dimensions.VerticalPadding,
+                                         start = qsHorizontalMargin(),
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
+index 5cb425946..d4827e7c0 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
+@@ -207,6 +207,9 @@ constructor(
+ 
+     var qsScrollHeight by mutableIntStateOf(0)
+ 
++    /** Bottom of the real QS content. qsScrollHeight is the whole (full screen) scroller. */
++    var qsContentHeight by mutableIntStateOf(0)
++
+     val heightDiff: Int
+         get() = qsScrollHeight - qqsHeight + qqsBottomPadding
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java b/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
+index 2b6b3d7ab..498e65675 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
++++ b/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelViewController.java
+@@ -1884,7 +1884,20 @@ public final class NotificationPanelViewController implements
+                 || (0 < lockscreenExpansionProgress && lockscreenExpansionProgress < 1);
+     }
+ 
++    void updateQsContentLimit(float expandedHeight) {
++        // No limit when closed or for pop-ups, so they stay visible and clickable.
++        boolean limit = mBarState == SHADE && !mSplitShadeEnabled && expandedHeight > 0
++                && !mHeadsUpManager.hasPinnedHeadsUp();
++        mNotificationStackScrollLayoutController.setQsContentLimit(
++                limit ? mQsController.getUnlockedContentBottom() : 0);
++    }
++
++    void updateQsContentLimit() {
++        updateQsContentLimit(mExpandedHeight);
++    }
++
+     private void onHeightUpdated(float expandedHeight) {
++        updateQsContentLimit(expandedHeight);
+         if (expandedHeight <= 0) {
+             mShadeLog.logExpansionChanged("onHeightUpdated: fully collapsed.",
+                     mExpandedFraction, isExpanded(), isTracking(), mExpansionDragDownAmountPx);
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java b/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java
+index b7e9d90ea..1143eeaab 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java
++++ b/packages/SystemUI/src/com/android/systemui/shade/QuickSettingsControllerImpl.java
+@@ -1326,6 +1326,9 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+ 
+     private void applyClippingImmediately(int left, int top, int right, int bottom,
+             boolean qsVisible) {
++        boolean unlocked = mBarState == SHADE && !mSplitShadeEnabled;
++        // Unlocked: an empty notification sheet, pushed to the bottom edge.
++        int sheetTop = unlocked ? bottom : top;
+         int radius = mScrimCornerRadius;
+         boolean clipStatusView = false;
+         mLastClipBounds.set(left, top, right, bottom);
+@@ -1360,7 +1363,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+             mTranslationForFullShadeTransition = qsTranslation;
+             updateQsFrameTranslation();
+             float currentTranslation = mQsFrame.getTranslationY();
+-            int clipTop = (int) (top - currentTranslation - mQsFrame.getTop());
++            int clipTop = (int) (sheetTop - currentTranslation - mQsFrame.getTop());
+             int clipBottom = (int) (bottom - currentTranslation - mQsFrame.getTop());
+             mVisible = qsVisible;
+             mQs.setQsVisible(qsVisible);
+@@ -1381,7 +1384,8 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+         // (e.g. portrait tablet) so the rounded corners are not visible at the bottom,
+         // in this case they are rendered off-screen
+         final int notificationsScrimBottom = mSplitShadeEnabled ? bottom : bottom + radius;
+-        mScrimController.setNotificationsBounds(left, top, right, notificationsScrimBottom);
++        mScrimController.setNotificationsBounds(left, sheetTop, right,
++                unlocked ? sheetTop : notificationsScrimBottom);
+ 
+         if (mApplyClippingImmediatelyListener != null) {
+             mApplyClippingImmediatelyListener.onQsClippingImmediatelyApplied(clipStatusView,
+@@ -1395,7 +1399,8 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+             // relative to NotificationStackScrollLayout
+             int nsslLeft = calculateNsslLeft(left);
+             int nsslRight = calculateNsslRight(right);
+-            int nsslTop = getNotificationsClippingTopBounds(top);
++            // Unlocked: setQsContentLimit() does the top clipping.
++            int nsslTop = unlocked ? 0 : getNotificationsClippingTopBounds(top);
+             int nsslBottom = bottom - mNotificationStackScrollLayoutController.getTop();
+             int bottomRadius = mSplitShadeEnabled ? radius : 0;
+             // TODO (b/265193930): remove dependency on NPVC
+@@ -1474,8 +1479,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+         // Unified panel: notifications start at the bottom of the QS content, regardless of the
+         // current expansion animation.
+         if (mBarState == SHADE) {
+-            return Math.max(isQsFragmentCreated() ? mQs.getQsContentHeight() : 0,
+-                    mQuickQsHeaderHeight);
++            return getUnlockedContentBottom();
+         }
+         if (keyguardShowing && (isExpandImmediate()
+                 || isShadeExpanding && getExpandedWhenExpandingStarted())) {
+@@ -1525,6 +1529,10 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+             notificationHeight = mNotificationStackScrollLayoutController.getEmptyShadeViewHeight();
+         }
+         int maxQsHeight = mMaxExpansionHeight;
++        // The unlocked panel is one screen tall; the list scrolls inside it.
++        if (mBarState == SHADE && !mSplitShadeEnabled) {
++            return Math.max(maxQsHeight, mNotificationStackScrollLayoutController.getHeight());
++        }
+ 
+         // If an animation is changing the size of the QS panel, take the animated value.
+         if (mSizeChangeAnimator != null) {
+@@ -1642,8 +1650,14 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+         return mTouchAboveFalsingThreshold;
+     }
+ 
++    int getUnlockedContentBottom() {
++        return Math.max(isQsFragmentCreated() ? mQs.getQsContentHeight() : 0,
++                mQuickQsHeaderHeight);
++    }
++
+     @VisibleForTesting
+     void onQsContentHeightChanged() {
++        mPanelViewControllerLazy.get().updateQsContentLimit();
+         // "show more"/"show fewer" changes the QS content height; reposition the notification
+         // list below it and re-clip the QS so touches below the content reach the cards.
+         mPanelViewControllerLazy.get().positionClockAndNotifications();
+@@ -2447,7 +2461,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+         @Override
+         public void onOverscrollTopChanged(float amount, boolean isRubberbanded) {
+             // When in split shade, overscroll shouldn't carry through to QS
+-            if (mSplitShadeEnabled) {
++            if (mSplitShadeEnabled || mBarState == SHADE) {
+                 return;
+             }
+             cancelExpansionAnimation();
+@@ -2464,6 +2478,9 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
+ 
+         @Override
+         public void flingTopOverscroll(float velocity, boolean open) {
++            if (mBarState == SHADE && !mSplitShadeEnabled) {
++                return;
++            }
+             // in split shade mode we want to expand/collapse QS only when touch happens within QS
+             if (isSplitShadeAndTouchXOutsideQs(mInitialTouchX)) {
+                 return;
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java
+index 8ebc4fae5..a34fcfc6a 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java
+@@ -4053,8 +4053,32 @@ public class NotificationStackScrollLayout
+         return super.onTouchEvent(ev);
+     }
+ 
++    /** Nothing is drawn or touchable above this y. 0 means no limit. */
++    private int mQsContentLimit;
++
++    void setQsContentLimit(int limit) {
++        if (mQsContentLimit != limit) {
++            mQsContentLimit = limit;
++            invalidate();
++        }
++    }
++
++    @Override
++    public void draw(@NonNull Canvas canvas) {
++        int saveCount = canvas.save();
++        if (mQsContentLimit > 0) {
++            canvas.clipRect(0, mQsContentLimit, getWidth(), getHeight());
++        }
++        super.draw(canvas);
++        canvas.restoreToCount(saveCount);
++    }
++
+     @Override
+     public boolean dispatchTouchEvent(MotionEvent ev) {
++        // A gesture that starts on QS belongs to QS.
++        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && ev.getY() < mQsContentLimit) {
++            return false;
++        }
+         if (NsslTouchDispatchFix.isEnabled()) {
+             // IMPORTANT: Dispatch to super first to handle standard touch routing.
+             // This triggers side effects on subsequent events (like ACTION_MOVE), potentially
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayoutController.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayoutController.java
+index f65c4fdeb..c148719c9 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayoutController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayoutController.java
+@@ -1495,6 +1495,11 @@ public class NotificationStackScrollLayoutController implements Dumpable {
+         }
+     }
+ 
++    /** Keeps the list below the QS content. 0 removes the limit. */
++    public void setQsContentLimit(int limit) {
++        mView.setQsContentLimit(limit);
++    }
++
+     private void updateAlpha() {
+         if (mView != null) {
+             float newAlpha = mMaxAlphaFromView;
+-- 
+2.43.0
+

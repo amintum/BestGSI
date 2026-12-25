@@ -1,0 +1,43 @@
+From f11c6637080bd0c49e17285238475067344757fe Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 11:52:42 +0100
+Subject: [PATCH] camera: expose aux cameras to every app with the treble
+ switch
+
+LineageOS hides camera ids 2 and up from apps that are not listed in
+vendor.camera.aux.packagelist, so only one back and one front camera
+are left. The treble app's "Expose Aux cameras" switch sets that list
+to "nothing", which is meant for Qualcomm HALs: it makes the HAL
+enumerate the aux cameras, and AOSP frameworks have no package filter.
+On LineageOS "nothing" hides the aux cameras from every app instead.
+
+Up to 23.2 the list was labelled vendor_persist_camera_prop and never
+got set on a GSI, so all cameras showed up. Since 24.0 it is
+camera2_extensions_prop, which root tools that replay the treble
+settings can set, and the cameras disappear.
+
+Return true from shouldExposeAuxCamera() when
+persist.sys.phh.include_all_cameras is set, which covers both
+Camera.getNumberOfCameras() and CameraManager.getCameraIdList().
+Nothing changes with the switch off.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I16b2b2e0354d0b629d01fefdebdec5c97ef89e77
+---
+ core/java/android/hardware/Camera.java | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/core/java/android/hardware/Camera.java b/core/java/android/hardware/Camera.java
+index bbcafde..7fd2a02 100644
+--- a/core/java/android/hardware/Camera.java
++++ b/core/java/android/hardware/Camera.java
+@@ -279,6 +279,9 @@ public class Camera {
+          * Force to expose only two cameras
+          * if the package name does not falls in this bucket
+          */
++        // The treble app's "Expose Aux cameras" switch means every camera for every app
++        if (SystemProperties.getBoolean("persist.sys.phh.include_all_cameras", false))
++            return true;
+         String packageName = ActivityThread.currentOpPackageName();
+         if (packageName == null)
+             return true;

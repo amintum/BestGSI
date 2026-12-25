@@ -1,0 +1,213 @@
+From 87dce0a1217b94730f0ca7a13fe71b9a71ee91eb Mon Sep 17 00:00:00 2001
+From: Langsdorff <131063968+clangsdorff@users.noreply.github.com>
+Date: Thu, 8 Oct 2026 00:08:11 +0300
+Subject: [PATCH 11/19] treble_app: let the ims install button pick the phh or
+ alternative floss apk
+
+[24.0: ported on top of 0018 (AOSP IMS stack toggle), which already
+split the overlay selection out into selectImsOverlay(); an enabled
+ImsStack still wins over any installed IMS apk. The settings fragment
+here is the old PreferenceFragment, so it keeps using `activity`.]
+---
+ app/src/main/java/me/phh/treble/app/Ims.kt    |   8 +-
+ .../java/me/phh/treble/app/ImsSettings.kt     | 141 ++++++++++--------
+ 2 files changed, 85 insertions(+), 64 deletions(-)
+
+diff --git a/app/src/main/java/me/phh/treble/app/Ims.kt b/app/src/main/java/me/phh/treble/app/Ims.kt
+index e36a446..f00c74d 100644
+--- a/app/src/main/java/me/phh/treble/app/Ims.kt
++++ b/app/src/main/java/me/phh/treble/app/Ims.kt
+@@ -182,14 +182,18 @@ object Ims: EntryStartup {
+ 
+     // an enabled imsstack wins over any installed ims apk, so only one ap side stack is wired up
+     fun selectImsOverlay(ctxt: Context) {
+-        val gotFloss = ctxt.packageManager.getInstalledPackages(0).find { it.packageName == "me.phh.ims" } != null
++        val installed = ctxt.packageManager.getInstalledPackages(0).map { it.packageName }
++        val gotLangsdorffFloss = "com.langsdorff.flossims" in installed
++        val gotFloss = gotLangsdorffFloss || "me.phh.ims" in installed
+         val gotImsStack = isImsStackEnabled(ctxt.packageManager)
+ 
+         val allOverlays = listOf("me.phh.treble.overlay.mtkims_telephony", "me.phh.treble.overlay.cafims_telephony", "me.phh.treble.overlay.hwims_telephony",
+                 "me.phh.treble.overlay.slsiims_telephony", "me.phh.treble.overlay.sprdims_telephony",
+-                "me.phh.treble.overlay.flossims_telephony", "com.android.overlay.imsstack_telephony")
++                "me.phh.treble.overlay.flossims_telephony", "com.langsdorff.overlay.ims_telephony",
++                "com.android.overlay.imsstack_telephony")
+         val selectOverlay = when {
+             gotImsStack -> "com.android.overlay.imsstack_telephony"
++            gotLangsdorffFloss -> "com.langsdorff.overlay.ims_telephony"
+             gotFloss -> "me.phh.treble.overlay.flossims_telephony"
+             gotMtkP || gotMtkQ || gotMtkR || gotMtkS || gotMtkAidl -> "me.phh.treble.overlay.mtkims_telephony"
+             gotQcomHidl || gotQcomAidl -> "me.phh.treble.overlay.cafims_telephony"
+diff --git a/app/src/main/java/me/phh/treble/app/ImsSettings.kt b/app/src/main/java/me/phh/treble/app/ImsSettings.kt
+index 44ae788..e981cfe 100644
+--- a/app/src/main/java/me/phh/treble/app/ImsSettings.kt
++++ b/app/src/main/java/me/phh/treble/app/ImsSettings.kt
+@@ -33,6 +33,7 @@ object ImsSettings : Settings {
+     val installImsApk = "key_ims_install_apn"
+     val useImsStack = "key_ims_use_imsstack"
+     val imsStackPackage = "com.android.imsstack"
++    val flossLangsdorffUrl = "https://github.com/clangsdorff/ims/releases/latest/download/FlossIms.apk"
+ 
+     fun checkHasPhhSignature(): Boolean {
+         try {
+@@ -152,82 +153,98 @@ class ImsSettingsFragment : SettingsFragment() {
+                     Ims.gotQcomHidlMoto -> Pair("https://treble.phh.me/stable/ims-caf-moto$signSuffix.apk", "Qualcomm pre-S vendor (Motorola)")
+                     Ims.gotQcomHidl -> Pair("https://treble.phh.me/stable/ims-q.64$signSuffix.apk", "Qualcomm pre-S vendor")
+                     Ims.gotQcomAidl -> Pair("https://treble.phh.me/stable/ims-caf-s$signSuffix.apk", "Qualcomm S+ vendor")
+-                    else -> Pair("https://treble.phh.me/floss-ims-resigned.apk", "Floss IMS (EXPERIMENTAL)")
++                    else -> Pair("https://treble.phh.me/floss-ims-resigned.apk", "phh FlossIMS")
+                 }
+ 
+         installIms!!.title = "Install IMS APK for $message"
+         installIms!!.setOnPreferenceClickListener {
+-            val dm = activity.getSystemService(DownloadManager::class.java)
++            val choices = arrayOf(
++                    Pair(url, message),
++                    Pair(ImsSettings.flossLangsdorffUrl, "Alternative FlossIMS"))
++            AlertDialog.Builder(activity)
++                    .setTitle("Download and install IMS APK")
++                    .setItems(choices.map { it.second }.toTypedArray()) { _, which -> downloadAndInstallIms(choices[which].first) }
++                    .show()
++            return@setOnPreferenceClickListener true
++        }
++    }
+ 
+-            val downloadRequest = DownloadManager.Request(Uri.parse(url))
+-            downloadRequest.setTitle("IMS APK")
+-            downloadRequest.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
++    private fun downloadAndInstallIms(url: String) {
++        val dm = activity.getSystemService(DownloadManager::class.java)
+ 
+-            downloadRequest.setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, "ims.apk")
++        val downloadRequest = DownloadManager.Request(Uri.parse(url))
++        downloadRequest.setTitle("IMS APK")
++        downloadRequest.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+ 
+-            val myId: Long
+-            try {
+-                myId = dm!!.enqueue(downloadRequest)
+-            } catch (e: Exception) {
+-                Toast.makeText(activity, "IMS download failed: " + e.message, Toast.LENGTH_LONG).show()
+-                return@setOnPreferenceClickListener true
+-            }
++        downloadRequest.setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, "ims.apk")
+ 
+-            activity.registerReceiver(object: BroadcastReceiver() {
+-                override fun onReceive(context: Context, intent: Intent) {
+-                    Log.d("PHH", "Received download completed with intent $intent ${intent.data}")
+-                    if(intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) != myId) return
++        val myId: Long
++        try {
++            myId = dm!!.enqueue(downloadRequest)
++        } catch (e: Exception) {
++            Toast.makeText(activity, "IMS download failed: " + e.message, Toast.LENGTH_LONG).show()
++            return
++        }
+ 
+-                    val query = DownloadManager.Query().setFilterById(myId)
+-                    val cursor = dm.query(query)
+-                    if(!cursor.moveToFirst()) {
+-                        Log.d("PHH", "DownloadManager gave us an empty cursor")
+-                        return
+-                    }
++        activity.registerReceiver(object: BroadcastReceiver() {
++            override fun onReceive(context: Context, intent: Intent) {
++                Log.d("PHH", "Received download completed with intent $intent ${intent.data}")
++                if(intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) != myId) return
+ 
+-                    val localUri = Uri.parse(cursor.getString(cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)))
+-                    Log.d("PHH", "Got localURI = $localUri")
+-                    val filename = localUri.lastPathSegment
+-                    val path = localUri.path!!
+-                    val pi = context.packageManager.packageInstaller
+-                    val sessionId = pi.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+-                    val session = pi.openSession(sessionId)
+-
+-                    Misc.safeSetprop("persist.vendor.vilte_support", "0")
+-
+-                    session.openWrite("hello", 0, -1).use { output ->
+-                        FileInputStream(path).use { input ->
+-                            val buf = ByteArray(512*1024)
+-                            while(input.available()>0) {
+-                                val l = input.read(buf)
+-                                output.write(buf, 0, l)
+-                            }
+-                            session.fsync(output)
++                val query = DownloadManager.Query().setFilterById(myId)
++                val cursor = dm.query(query)
++                if(!cursor.moveToFirst()) {
++                    Log.d("PHH", "DownloadManager gave us an empty cursor")
++                    return
++                }
++
++                val localUri = Uri.parse(cursor.getString(cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)))
++                Log.d("PHH", "Got localURI = $localUri")
++                val path = localUri.path!!
++                val pi = context.packageManager.packageInstaller
++                val sessionId = pi.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
++                val session = pi.openSession(sessionId)
++
++                Misc.safeSetprop("persist.vendor.vilte_support", "0")
++
++                session.openWrite("hello", 0, -1).use { output ->
++                    FileInputStream(path).use { input ->
++                        val buf = ByteArray(512*1024)
++                        while(input.available()>0) {
++                            val l = input.read(buf)
++                            output.write(buf, 0, l)
+                         }
++                        session.fsync(output)
+                     }
+-
+-                    activity.registerReceiver(
+-                            object: BroadcastReceiver() {
+-                                override fun onReceive(p0: Context?, intet: Intent?) {
+-                                    Log.e("PHH", "Apk install received $intent" )
+-                                    Toast.makeText(p0, "IMS apk installed! You may now reboot.", Toast.LENGTH_LONG).show()
+-                                }
+-                            },
+-                            IntentFilter("me.phh.treble.app.ImsInstalled")
+-                    )
+-
+-                    session.commit(
+-                            PendingIntent.getBroadcast(
+-                                    this@ImsSettingsFragment.activity,
+-                                    1,
+-                                    Intent("me.phh.treble.app.ImsInstalled"),
+-                                    PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE).intentSender)
+-                    activity.unregisterReceiver(this)
+                 }
+ 
+-            }, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE))
++                activity.registerReceiver(
++                        object: BroadcastReceiver() {
++                            override fun onReceive(p0: Context, result: Intent) {
++                                val status = result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
++                                Log.e("PHH", "Apk install received $result status $status")
++                                if (status != PackageInstaller.STATUS_SUCCESS) {
++                                    val msg = result.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
++                                    Toast.makeText(p0, "IMS apk install failed: $msg", Toast.LENGTH_LONG).show()
++                                    return
++                                }
++                                Ims.selectImsOverlay(p0)
++                                Toast.makeText(p0, "IMS apk installed! You may now reboot.", Toast.LENGTH_LONG).show()
++                            }
++                        },
++                        IntentFilter("me.phh.treble.app.ImsInstalled"),
++                        Context.RECEIVER_NOT_EXPORTED
++                )
++
++                session.commit(
++                        PendingIntent.getBroadcast(
++                                this@ImsSettingsFragment.activity,
++                                1,
++                                Intent("me.phh.treble.app.ImsInstalled").setPackage(context.packageName),
++                                PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_MUTABLE).intentSender)
++                activity.unregisterReceiver(this)
++            }
+ 
+-            return@setOnPreferenceClickListener true
+-        }
++        }, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), Context.RECEIVER_EXPORTED)
+     }
+ }

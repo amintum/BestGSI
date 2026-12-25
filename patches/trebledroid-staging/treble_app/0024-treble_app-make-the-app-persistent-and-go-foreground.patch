@@ -1,0 +1,120 @@
+From 93269158e054ab1f0be1108064fd67913f426a5b Mon Sep 17 00:00:00 2001
+From: 3Rr0rExE404 <102763542+3Rr0rExE404@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 18:55:01 +0100
+Subject: [PATCH] treble_app: make the app persistent and go foreground only
+ without it
+
+android:persistent sat on <manifest>, where it does nothing, since the
+initial commit, so the app never got FLAG_PERSISTENT: its process could
+be cached and frozen, which is why EntryService became a foreground
+service with an ongoing "TrebleDroidApp" notification.
+
+Put android:persistent on <application>. ActivityManager then gives the
+process in the system user the persistent oom adj, so it is never cached
+or frozen and the device-specific listeners keep running without a
+foreground service. Keep the foreground service, and its notification,
+only where that protection does not apply (not a persistent system app,
+or not the system user), and drop the channel left by the builds that
+always went foreground.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/src/main/AndroidManifest.xml              |  2 +-
+ .../java/me/phh/treble/app/EntryService.kt    | 27 +++++++++++++++++--
+ 2 files changed, 26 insertions(+), 3 deletions(-)
+
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 12b6dc0..3821ef8 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -1,7 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:tools="http://schemas.android.com/tools"
+-    android:persistent="true"
+     android:sharedUserId="android.uid.system">
+ 
+ 
+@@ -21,6 +20,7 @@
+         android:allowBackup="true"
+         android:icon="@drawable/ic_settings"
+         android:label="@string/app_name"
++        android:persistent="true"
+         android:supportsRtl="true"
+         tools:ignore="GoogleAppIndexingWarning">
+ 
+diff --git a/app/src/main/java/me/phh/treble/app/EntryService.kt b/app/src/main/java/me/phh/treble/app/EntryService.kt
+index d270138..93a3d02 100644
+--- a/app/src/main/java/me/phh/treble/app/EntryService.kt
++++ b/app/src/main/java/me/phh/treble/app/EntryService.kt
+@@ -8,12 +8,14 @@ import android.content.BroadcastReceiver
+ import android.content.Context
+ import android.content.ComponentName
+ import android.content.Intent
++import android.content.pm.ApplicationInfo
+ import android.content.pm.PackageManager
+ import android.net.ConnectivityManager
+ import android.net.Network
+ import android.net.NetworkCapabilities
+ import android.net.NetworkRequest
+ import android.os.IBinder
++import android.os.Process
+ import android.os.UserHandle
+ import android.os.SystemProperties
+ import android.util.Log
+@@ -25,6 +27,16 @@ class EntryService: Service() {
+         var service: EntryService? = null
+         private const val CHANNEL_ID = "phh_treble_entry"
+         private const val NOTIF_ID = 1
++
++        // ActivityManager gives a persistent system app running in the system user the
++        // persistent oom adj (ProcessList.newProcessRecordLocked), so that process is never
++        // cached and the app freezer never touches it. Only go foreground, with its ongoing
++        // notification, where that protection does not apply.
++        fun needsForeground(context: Context): Boolean {
++            val persistent = ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_PERSISTENT
++            return (context.applicationInfo.flags and persistent) != persistent ||
++                Process.myUserHandle() != UserHandle.SYSTEM
++        }
+     }
+     override fun onBind(intent: Intent): IBinder? {
+         return null
+@@ -43,6 +55,7 @@ class EntryService: Service() {
+     // doze) keep firing while the screen is off and the app is backgrounded.
+     // without this the android app freezer suspends the whole process and the
+     // gestures stop working until the user opens treble settings again.
++    // only used where needsForeground() finds no persistent protection.
+     private fun startForegroundNotif() {
+         val nm = getSystemService(NotificationManager::class.java)
+         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+@@ -62,7 +75,12 @@ class EntryService: Service() {
+ 
+     override fun onCreate() {
+         service = this
+-        startForegroundNotif()
++        if (needsForeground(this)) {
++            startForegroundNotif()
++        } else {
++            // drop the empty channel left by builds that always went foreground
++            getSystemService(NotificationManager::class.java).deleteNotificationChannel(CHANNEL_ID)
++        }
+ 
+         thread {
+             tryC { Tools.startup(this) }
+@@ -117,7 +135,12 @@ class Starter: BroadcastReceiver() {
+             Intent.ACTION_BOOT_COMPLETED,
+             Intent.ACTION_MY_PACKAGE_REPLACED,
+             Intent.ACTION_LOCKED_BOOT_COMPLETED -> {
+-                context.startForegroundServiceAsUser(Intent(context, EntryService::class.java), UserHandle.SYSTEM)
++                val intent = Intent(context, EntryService::class.java)
++                if (EntryService.needsForeground(context)) {
++                    context.startForegroundServiceAsUser(intent, UserHandle.SYSTEM)
++                } else {
++                    context.startServiceAsUser(intent, UserHandle.SYSTEM)
++                }
+             }
+         }
+     }
+-- 
+2.47.3
+

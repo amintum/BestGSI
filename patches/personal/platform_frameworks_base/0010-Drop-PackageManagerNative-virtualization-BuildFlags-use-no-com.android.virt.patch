@@ -1,0 +1,33 @@
+From 6e4590e4f79ebb6f15358a571f9ff454e04d85ca Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 15:34:39 +0500
+Subject: [PATCH] Drop PackageManagerNative virtualization BuildFlags use; no
+ com.android.virt on this build
+
+---
+ .../java/com/android/server/pm/PackageManagerNative.java     | 5 -----
+ 1 file changed, 5 deletions(-)
+
+diff --git a/services/core/java/com/android/server/pm/PackageManagerNative.java b/services/core/java/com/android/server/pm/PackageManagerNative.java
+index da0790eda..c9ea27f5f 100644
+--- a/services/core/java/com/android/server/pm/PackageManagerNative.java
++++ b/services/core/java/com/android/server/pm/PackageManagerNative.java
+@@ -33,7 +33,6 @@ import android.content.pm.StagedApexInfo;
+ import android.os.Binder;
+ import android.os.RemoteException;
+ import android.os.UserHandle;
+-import android.system.virtualmachine.BuildFlags;
+ import android.text.TextUtils;
+ import android.util.Slog;
+ 
+@@ -84,10 +83,6 @@ final class PackageManagerNative extends IPackageManagerNative.Stub {
+         PackageInfoNative result = new PackageInfoNative();
+         result.packageName = packageName;
+ 
+-        if (BuildFlags.SUPPORT_AVF_ADVANCE_MULTITENANCY && pInfo.applicationInfo != null) {
+-            result.sourceDir = pInfo.applicationInfo.sourceDir;
+-            result.splitSourceDirs = pInfo.applicationInfo.splitSourceDirs;
+-        }
+         if (pInfo.signingInfo == null) {
+             return result;
+         }
