@@ -1,0 +1,434 @@
+From 7c8f998fe534e319aeb83539b416f4a123b2b69b Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 18:08:49 +0800
+Subject: [PATCH 7/8] Settings: add BestGSI duress PIN and password screen
+
+---
+ res/layout/bestgsi_duress.xml                 |  83 ++++++
+ res/values/bestgsi_duress_strings.xml         |  23 ++
+ res/xml/more_security_privacy_settings.xml    |   7 +
+ res/xml/security_dashboard_settings.xml       |   7 +
+ .../core/gateway/SettingsGateway.java         |   1 +
+ .../security/BestGsiDuressFragment.java       | 245 ++++++++++++++++++
+ 6 files changed, 366 insertions(+)
+ create mode 100644 res/layout/bestgsi_duress.xml
+ create mode 100644 res/values/bestgsi_duress_strings.xml
+ create mode 100644 src/com/android/settings/security/BestGsiDuressFragment.java
+
+diff --git a/res/layout/bestgsi_duress.xml b/res/layout/bestgsi_duress.xml
+new file mode 100644
+index 0000000..b4c92ea
+--- /dev/null
++++ b/res/layout/bestgsi_duress.xml
+@@ -0,0 +1,83 @@
++<?xml version="1.0" encoding="utf-8"?>
++<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="match_parent"
++    android:layout_height="match_parent">
++    <LinearLayout
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:orientation="vertical"
++        android:visibility="invisible"
++        android:id="@+id/bestgsi_duress_content"
++        android:padding="24dp">
++        <TextView
++            android:id="@+id/bestgsi_duress_description"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_marginBottom="12dp"
++            android:textSize="16sp" android:text="@string/bestgsi_duress_description"/>
++        <TextView
++            android:id="@+id/bestgsi_duress_test"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_marginBottom="12dp"
++            android:textSize="16sp" android:textStyle="bold" android:visibility="gone"/>
++        <TextView
++            android:id="@+id/bestgsi_duress_status"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_marginBottom="12dp"
++            android:textSize="16sp"/>
++        <EditText
++            android:id="@+id/bestgsi_duress_pin"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:minHeight="56dp"
++            android:hint="@string/bestgsi_duress_pin"
++            android:inputType="numberPassword"
++            android:imeOptions="flagNoPersonalizedLearning"
++            android:importantForAutofill="no"
++            android:saveEnabled="false"/>
++        <EditText
++            android:id="@+id/bestgsi_duress_pin_again"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:minHeight="56dp"
++            android:hint="@string/bestgsi_duress_pin_again"
++            android:inputType="numberPassword"
++            android:imeOptions="flagNoPersonalizedLearning"
++            android:importantForAutofill="no"
++            android:saveEnabled="false"/>
++        <EditText
++            android:id="@+id/bestgsi_duress_password"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:minHeight="56dp"
++            android:hint="@string/bestgsi_duress_password"
++            android:inputType="textPassword"
++            android:imeOptions="flagNoPersonalizedLearning"
++            android:importantForAutofill="no"
++            android:saveEnabled="false"/>
++        <EditText
++            android:id="@+id/bestgsi_duress_password_again"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:minHeight="56dp"
++            android:hint="@string/bestgsi_duress_password_again"
++            android:inputType="textPassword"
++            android:imeOptions="flagNoPersonalizedLearning"
++            android:importantForAutofill="no"
++            android:saveEnabled="false"/>
++        <Button
++            android:id="@+id/bestgsi_duress_save"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="12dp"
++            android:text="@string/bestgsi_duress_save"/>
++        <Button
++            android:id="@+id/bestgsi_duress_remove"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="12dp"
++            android:text="@string/bestgsi_duress_remove"/>
++    </LinearLayout>
++</androidx.core.widget.NestedScrollView>
+diff --git a/res/values/bestgsi_duress_strings.xml b/res/values/bestgsi_duress_strings.xml
+new file mode 100644
+index 0000000..b2d4260
+--- /dev/null
++++ b/res/values/bestgsi_duress_strings.xml
+@@ -0,0 +1,23 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="bestgsi_duress_title" translatable="false">Duress PIN &amp; password</string>
++    <string name="bestgsi_duress_summary" translatable="false">Erase the phone when a special PIN is entered</string>
++    <string name="bestgsi_duress_description" translatable="false">Entering the duress PIN or password anywhere the phone asks you to unlock permanently erases all data, tries to erase eSIMs and powers off. There is no undo.\n\nThey must differ from your real PIN or password. A pattern lock screen cannot trigger them.</string>
++    <string name="bestgsi_duress_test_on" translatable="false">TEST MODE is on: nothing will be erased.</string>
++    <string name="bestgsi_duress_test_hit" translatable="false">Test triggered: %1$s</string>
++    <string name="bestgsi_duress_set" translatable="false">Status: set</string>
++    <string name="bestgsi_duress_not_set" translatable="false">Status: not set</string>
++    <string name="bestgsi_duress_pin" translatable="false">Duress PIN (4 or more digits)</string>
++    <string name="bestgsi_duress_pin_again" translatable="false">Confirm duress PIN</string>
++    <string name="bestgsi_duress_password" translatable="false">Duress password (4 or more characters)</string>
++    <string name="bestgsi_duress_password_again" translatable="false">Confirm duress password</string>
++    <string name="bestgsi_duress_save" translatable="false">Save</string>
++    <string name="bestgsi_duress_remove" translatable="false">Remove</string>
++    <string name="bestgsi_duress_warning" translatable="false">Anyone who enters either one will erase this phone for good. Back up your data and memorise both.</string>
++    <string name="bestgsi_duress_mismatch" translatable="false">Entries do not match</string>
++    <string name="bestgsi_duress_invalid" translatable="false">Too short, or has characters that are not allowed</string>
++    <string name="bestgsi_duress_same" translatable="false">Must differ from your real PIN or password</string>
++    <string name="bestgsi_duress_need_lock" translatable="false">Set a screen lock first</string>
++    <string name="bestgsi_duress_failed" translatable="false">Could not save. Nothing was changed.</string>
++    <string name="bestgsi_duress_saved" translatable="false">Saved</string>
++</resources>
+diff --git a/res/xml/more_security_privacy_settings.xml b/res/xml/more_security_privacy_settings.xml
+index af3b5ec..1c020d2 100644
+--- a/res/xml/more_security_privacy_settings.xml
++++ b/res/xml/more_security_privacy_settings.xml
+@@ -249,4 +249,11 @@
+                 android:targetPackage="com.google.attestation.verifier" />
+     </Preference>
+ 
++
++    <Preference
++        android:key="bestgsi_duress_pin"
++        android:title="@string/bestgsi_duress_title"
++        android:summary="@string/bestgsi_duress_summary"
++        android:fragment="com.android.settings.security.BestGsiDuressFragment"/>
++
+ </PreferenceScreen>
+diff --git a/res/xml/security_dashboard_settings.xml b/res/xml/security_dashboard_settings.xml
+index 3bb7d69..4592c73 100644
+--- a/res/xml/security_dashboard_settings.xml
++++ b/res/xml/security_dashboard_settings.xml
+@@ -71,4 +71,11 @@
+         settings:controller="com.android.settings.security.SecurityAdvancedSettingsController"
+         settings:keywords="@string/security_advanced_settings_keywords" />
+ 
++
++    <Preference
++        android:key="bestgsi_duress_pin"
++        android:title="@string/bestgsi_duress_title"
++        android:summary="@string/bestgsi_duress_summary"
++        android:fragment="com.android.settings.security.BestGsiDuressFragment"/>
++
+ </PreferenceScreen>
+\ No newline at end of file
+diff --git a/src/com/android/settings/core/gateway/SettingsGateway.java b/src/com/android/settings/core/gateway/SettingsGateway.java
+index e2aa38c..4b0c3b8 100644
+--- a/src/com/android/settings/core/gateway/SettingsGateway.java
++++ b/src/com/android/settings/core/gateway/SettingsGateway.java
+@@ -259,6 +259,7 @@ public class SettingsGateway {
+             UserDictionarySettings.class.getName(),
+             DisplaySettings.class.getName(),
+             MyDeviceInfoFragment.class.getName(),
++            com.android.settings.security.BestGsiDuressFragment.class.getName(),
+             BestGsiAboutFragment.class.getName(),
+             ModuleLicensesDashboard.class.getName(),
+             ManageApplications.class.getName(),
+diff --git a/src/com/android/settings/security/BestGsiDuressFragment.java b/src/com/android/settings/security/BestGsiDuressFragment.java
+new file mode 100644
+index 0000000..7b948bc
+--- /dev/null
++++ b/src/com/android/settings/security/BestGsiDuressFragment.java
+@@ -0,0 +1,245 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.security;
++
++import android.app.Activity;
++import android.app.AlertDialog;
++import android.app.settings.SettingsEnums;
++import android.content.Intent;
++import android.os.Bundle;
++import android.os.SystemProperties;
++import android.os.UserHandle;
++import android.provider.Settings;
++import android.text.format.DateUtils;
++import android.util.Log;
++import android.view.LayoutInflater;
++import android.view.View;
++import android.view.ViewGroup;
++import android.view.WindowManager;
++import android.widget.EditText;
++import android.widget.TextView;
++import android.widget.Toast;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++
++import com.android.internal.widget.LockPatternUtils;
++import com.android.internal.widget.LockscreenCredential;
++import com.android.settings.R;
++import com.android.settings.core.InstrumentedFragment;
++import com.android.settings.password.ChooseLockSettingsHelper;
++
++import java.util.Arrays;
++
++/** Lets the owner set or remove the duress PIN and password. */
++public class BestGsiDuressFragment extends InstrumentedFragment {
++
++    private static final String TAG = "BestGsiDuress";
++    private static final int REQUEST_CONFIRM = 1;
++
++    private LockPatternUtils mLockPatternUtils;
++    private LockscreenCredential mOwnerCredential;
++    private View mRoot;
++    private boolean mAsked;
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.SECURITY;
++    }
++
++    @Override
++    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
++            @Nullable Bundle savedInstanceState) {
++        requireActivity().setTitle(R.string.bestgsi_duress_title);
++        requireActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
++        mLockPatternUtils = new LockPatternUtils(requireContext());
++        mRoot = inflater.inflate(R.layout.bestgsi_duress, container, false);
++        mRoot.findViewById(R.id.bestgsi_duress_save).setOnClickListener(v -> onSave());
++        mRoot.findViewById(R.id.bestgsi_duress_remove).setOnClickListener(v ->
++                apply(LockscreenCredential.createNone(), LockscreenCredential.createNone()));
++        return mRoot;
++    }
++
++    @Override
++    public void onResume() {
++        super.onResume();
++        if (UserHandle.myUserId() != UserHandle.USER_SYSTEM) {
++            requireActivity().finish();
++            return;
++        }
++        updateTestMode();
++        if (mOwnerCredential != null) {
++            refreshStatus();
++        } else if (!mAsked) {
++            mAsked = true;
++            final boolean shown = new ChooseLockSettingsHelper.Builder(requireActivity(), this)
++                    .setRequestCode(REQUEST_CONFIRM)
++                    .setReturnCredentials(true)
++                    .setForegroundOnly(true)
++                    .show();
++            if (!shown) {
++                toast(R.string.bestgsi_duress_need_lock);
++                requireActivity().finish();
++            }
++        }
++    }
++
++    @Override
++    public void onActivityResult(int requestCode, int resultCode, Intent data) {
++        super.onActivityResult(requestCode, resultCode, data);
++        if (requestCode != REQUEST_CONFIRM) {
++            return;
++        }
++        if (resultCode == Activity.RESULT_OK && data != null) {
++            mOwnerCredential = data.getParcelableExtra(
++                    ChooseLockSettingsHelper.EXTRA_KEY_PASSWORD, LockscreenCredential.class);
++        }
++        if (mOwnerCredential == null) {
++            requireActivity().finish();
++        }
++    }
++
++    @Override
++    public void onStop() {
++        super.onStop();
++        // Ask for the screen lock again after leaving the page.
++        if (mOwnerCredential != null && !requireActivity().isChangingConfigurations()) {
++            requireActivity().finish();
++        }
++    }
++
++    @Override
++    public void onDestroyView() {
++        requireActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
++        if (mOwnerCredential != null) {
++            mOwnerCredential.zeroize();
++            mOwnerCredential = null;
++        }
++        mAsked = false;
++        mRoot = null;
++        super.onDestroyView();
++    }
++
++    private void updateTestMode() {
++        final TextView test = mRoot.findViewById(R.id.bestgsi_duress_test);
++        final boolean testMode =
++                SystemProperties.getBoolean("persist.debug.bestgsi.duress_test", false);
++        final long hit = Settings.Global.getLong(requireContext().getContentResolver(),
++                "bestgsi_duress_test_triggered", 0);
++        String text = testMode ? getString(R.string.bestgsi_duress_test_on) : "";
++        if (testMode && hit > 0) {
++            text += "\n" + getString(R.string.bestgsi_duress_test_hit,
++                    DateUtils.formatDateTime(requireContext(), hit,
++                            DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME));
++        }
++        test.setText(text);
++        test.setVisibility(testMode ? View.VISIBLE : View.GONE);
++    }
++
++    private void refreshStatus() {
++        final LockscreenCredential owner = mOwnerCredential.duplicate();
++        new Thread(() -> {
++            Boolean result = null;
++            try {
++                result = mLockPatternUtils.hasDuressCredentials(owner);
++            } catch (RuntimeException e) {
++                Log.e(TAG, "Cannot read duress status", e);
++            }
++            owner.zeroize();
++            final Boolean isSet = result;
++            runIfShown(() -> {
++                if (isSet == null) {
++                    requireActivity().finish();
++                    return;
++                }
++                ((TextView) mRoot.findViewById(R.id.bestgsi_duress_status)).setText(
++                        isSet ? R.string.bestgsi_duress_set : R.string.bestgsi_duress_not_set);
++                mRoot.findViewById(R.id.bestgsi_duress_remove)
++                        .setVisibility(isSet ? View.VISIBLE : View.GONE);
++                mRoot.findViewById(R.id.bestgsi_duress_content).setVisibility(View.VISIBLE);
++            });
++        }).start();
++    }
++
++    private void onSave() {
++        final String pin = textOf(R.id.bestgsi_duress_pin);
++        final String password = textOf(R.id.bestgsi_duress_password);
++        if (!pin.equals(textOf(R.id.bestgsi_duress_pin_again))
++                || !password.equals(textOf(R.id.bestgsi_duress_password_again))) {
++            toast(R.string.bestgsi_duress_mismatch);
++            return;
++        }
++        final LockscreenCredential duressPin = LockscreenCredential.createPin(pin);
++        final LockscreenCredential duressPassword = LockscreenCredential.createPassword(password);
++        if (!LockPatternUtils.validateDuressCredential(duressPin).isEmpty()
++                || !LockPatternUtils.validateDuressCredential(duressPassword).isEmpty()) {
++            toast(R.string.bestgsi_duress_invalid);
++            return;
++        }
++        if (Arrays.equals(mOwnerCredential.getCredential(), duressPin.getCredential())
++                || Arrays.equals(mOwnerCredential.getCredential(),
++                        duressPassword.getCredential())) {
++            toast(R.string.bestgsi_duress_same);
++            return;
++        }
++        new AlertDialog.Builder(requireContext())
++                .setTitle(R.string.bestgsi_duress_title)
++                .setMessage(R.string.bestgsi_duress_warning)
++                .setPositiveButton(R.string.bestgsi_duress_save,
++                        (dialog, which) -> apply(duressPin, duressPassword))
++                .setNegativeButton(android.R.string.cancel, null)
++                .show();
++    }
++
++    private void apply(LockscreenCredential pin, LockscreenCredential password) {
++        if (mOwnerCredential == null) {
++            return;
++        }
++        final LockscreenCredential owner = mOwnerCredential.duplicate();
++        new Thread(() -> {
++            boolean saved = false;
++            try {
++                mLockPatternUtils.setDuressCredentials(owner, pin, password);
++                saved = true;
++            } catch (RuntimeException e) {
++                Log.e(TAG, "setDuressCredentials failed", e);
++            }
++            owner.zeroize();
++            pin.zeroize();
++            password.zeroize();
++            final boolean ok = saved;
++            runIfShown(() -> {
++                toast(ok ? R.string.bestgsi_duress_saved : R.string.bestgsi_duress_failed);
++                if (ok) {
++                    for (int id : new int[] {R.id.bestgsi_duress_pin,
++                            R.id.bestgsi_duress_pin_again, R.id.bestgsi_duress_password,
++                            R.id.bestgsi_duress_password_again}) {
++                        ((EditText) mRoot.findViewById(id)).setText("");
++                    }
++                    refreshStatus();
++                }
++            });
++        }).start();
++    }
++
++    private void runIfShown(Runnable action) {
++        final Activity activity = getActivity();
++        if (activity != null) {
++            activity.runOnUiThread(() -> {
++                if (isAdded() && mRoot != null && mOwnerCredential != null) {
++                    action.run();
++                }
++            });
++        }
++    }
++
++    private String textOf(int id) {
++        return ((EditText) mRoot.findViewById(id)).getText().toString();
++    }
++
++    private void toast(int message) {
++        Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show();
++    }
++}
+-- 
+2.43.0
+
