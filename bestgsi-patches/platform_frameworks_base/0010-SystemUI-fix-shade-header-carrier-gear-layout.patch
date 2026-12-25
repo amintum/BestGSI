@@ -1,0 +1,147 @@
+From 114b2ea88151547ef51360104d9d2fc644ead76f Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 01:28:12 +0500
+Subject: [PATCH] SystemUI: fix shade header carrier, gear and layout
+
+---
+ packages/SystemUI/res/values/dimens.xml       |  2 +-
+ packages/SystemUI/res/values/styles.xml       |  6 ++++
+ packages/SystemUI/res/xml/qs_header.xml       |  1 +
+ .../systemui/shade/ShadeHeaderController.kt   | 30 ++-----------------
+ .../carrier/ShadeCarrierGroupController.java  |  4 +--
+ 5 files changed, 12 insertions(+), 31 deletions(-)
+
+diff --git a/packages/SystemUI/res/values/dimens.xml b/packages/SystemUI/res/values/dimens.xml
+index 3d0dacc38..e4aa0ec05 100644
+--- a/packages/SystemUI/res/values/dimens.xml
++++ b/packages/SystemUI/res/values/dimens.xml
+@@ -595,7 +595,7 @@
+ 
+     <!-- Height of status bar in split shade mode - visible only on large screens -->
+     <dimen name="large_screen_shade_header_height">@dimen/status_bar_height</dimen>
+-    <dimen name="large_screen_shade_header_min_height">@dimen/qs_header_row_min_height</dimen>
++    <dimen name="large_screen_shade_header_min_height">44dp</dimen>
+     <dimen name="large_screen_shade_header_left_padding">@dimen/qs_horizontal_margin</dimen>
+     <dimen name="shade_header_system_icons_height">@dimen/large_screen_shade_header_min_height</dimen>
+     <dimen name="hover_system_icons_container_padding_start">0dp</dimen>
+diff --git a/packages/SystemUI/res/values/styles.xml b/packages/SystemUI/res/values/styles.xml
+index cd344133a..a6c6e8468 100644
+--- a/packages/SystemUI/res/values/styles.xml
++++ b/packages/SystemUI/res/values/styles.xml
+@@ -181,6 +181,12 @@
+         <item name="android:textSize">@dimen/status_bar_shade_header_text_size_sp</item>
+     </style>
+ 
++    <style name="TextAppearance.QS.Status.Carrier">
++        <item name="android:fontFamily">monospace</item>
++        <item name="android:textColor">@color/qs_panel_text</item>
++        <item name="android:textSize">@dimen/status_bar_shade_header_text_size_sp</item>
++    </style>
++
+     <style name="TextAppearance.DeviceManagementDialog.Title" parent="@android:style/TextAppearance.DeviceDefault.DialogWindowTitle"/>
+ 
+     <style name="TextAppearance.AuthCredential">
+diff --git a/packages/SystemUI/res/xml/qs_header.xml b/packages/SystemUI/res/xml/qs_header.xml
+index 804b4a99b..9eebbb852 100644
+--- a/packages/SystemUI/res/xml/qs_header.xml
++++ b/packages/SystemUI/res/xml/qs_header.xml
+@@ -53,6 +53,7 @@
+         <Layout
+             android:layout_width="wrap_content"
+             android:layout_height="wrap_content"
++            app:layout_constrainedWidth="true"
+             app:layout_constraintStart_toStartOf="parent"
+             app:layout_constraintBottom_toBottomOf="parent"
+             app:layout_constraintTop_toBottomOf="@id/carrier_group"
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/ShadeHeaderController.kt b/packages/SystemUI/src/com/android/systemui/shade/ShadeHeaderController.kt
+index 384aa6f78..59e0135a0 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/ShadeHeaderController.kt
++++ b/packages/SystemUI/src/com/android/systemui/shade/ShadeHeaderController.kt
+@@ -30,14 +30,10 @@ import android.os.SystemProperties
+ import android.os.Trace
+ import android.os.Trace.TRACE_TAG_APP
+ import android.provider.AlarmClock
+-import android.provider.Settings
+ import android.view.DisplayCutout
+-import android.view.Gravity
+ import android.view.View
+ import android.view.ViewGroup
+ import android.view.WindowInsets
+-import android.widget.ImageView
+-import android.widget.LinearLayout
+ import android.widget.TextView
+ import androidx.annotation.VisibleForTesting
+ import androidx.compose.foundation.isSystemInDarkTheme
+@@ -327,7 +323,7 @@ constructor(
+                 clock.setTextAppearance(R.style.TextAppearance_QS_Status_Clock)
+                 date.setTextAppearance(R.style.TextAppearance_QS_Status_Date)
+                 mShadeCarrierGroup.updateTextAppearanceAndTint(
+-                    R.style.TextAppearance_QS_Status,
++                    R.style.TextAppearance_QS_Status_Carrier,
+                     getFgColor(),
+                     getBgColor(),
+                 )
+@@ -373,7 +369,6 @@ constructor(
+         val batteryComposeView = createBatteryComposeView()
+         mView.requireViewById<ViewGroup>(R.id.hover_system_icons_container).apply {
+             addView(batteryComposeView, -1)
+-            addView(createSettingsButton(), -1)
+         }
+ 
+         batteryComposeView.setOnClickListener { launchBatteryActivity() }
+@@ -494,27 +489,6 @@ constructor(
+             }
+     }
+ 
+-    private fun createSettingsButton(): View {
+-        val size = (40 * resources.displayMetrics.density).toInt()
+-        return ImageView(mView.context).apply {
+-            setImageResource(R.drawable.ic_settings)
+-            setColorFilter(header.context.getColor(R.color.qs_panel_accent))
+-            contentDescription =
+-                header.context.getString(R.string.accessibility_quick_settings_settings)
+-            layoutParams =
+-                LinearLayout.LayoutParams(size, size).apply {
+-                    gravity = Gravity.CENTER_VERTICAL
+-                    marginStart = (8 * resources.displayMetrics.density).toInt()
+-                }
+-            setOnClickListener {
+-                activityStarter.postStartActivityDismissingKeyguard(
+-                    Intent(Settings.ACTION_SETTINGS),
+-                    0,
+-                )
+-            }
+-        }
+-    }
+-
+     @VisibleForTesting
+     internal fun launchClockActivity() {
+         if (nextAlarmIntent != null) {
+@@ -541,7 +515,7 @@ constructor(
+         clock.setTextAppearance(R.style.TextAppearance_QS_Status_Clock)
+         date.setTextAppearance(R.style.TextAppearance_QS_Status_Date)
+         mShadeCarrierGroup.updateTextAppearanceAndTint(
+-            R.style.TextAppearance_QS_Status,
++            R.style.TextAppearance_QS_Status_Carrier,
+             getFgColor(),
+             getBgColor(),
+         )
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/carrier/ShadeCarrierGroupController.java b/packages/SystemUI/src/com/android/systemui/shade/carrier/ShadeCarrierGroupController.java
+index 480e4b52c..bdbd8d087 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/carrier/ShadeCarrierGroupController.java
++++ b/packages/SystemUI/src/com/android/systemui/shade/carrier/ShadeCarrierGroupController.java
+@@ -481,9 +481,9 @@ public class ShadeCarrierGroupController {
+                         info.listOfCarriers.length, info.subscriptionIds.length);
+             }
+         } else {
+-            // No sims or airplane mode (but not WFC), so just show the main carrier text.
++            // No sims or airplane mode: leave the carrier area empty instead of showing
++            // "Emergency calls only".
+             mLogger.logUsingNoSimView(info.carrierText);
+-            showSingleText(info.carrierText);
+         }
+         handleUpdateState(); // handleUpdateCarrierInfo is always called from main thread.
+     }
+-- 
+2.43.0
+
