@@ -1,0 +1,267 @@
+From 0cf71083785bc0bb2af9e5721c946999fb36788b Mon Sep 17 00:00:00 2001
+From: Amintum <177536396+amintum@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 23:36:19 +0500
+Subject: [PATCH] SystemUI: add brightness-volume slider mode switch
+
+---
+ .../brightness/ui/compose/BrightnessSlider.kt |   5 +-
+ .../qs/composefragment/QSFragmentCompose.kt   |  36 +++--
+ .../qs/composefragment/VolumeSlider.kt        | 140 ++++++++++++++++++
+ .../viewmodel/QSFragmentComposeViewModel.kt   |   2 +
+ 4 files changed, 173 insertions(+), 10 deletions(-)
+ create mode 100644 packages/SystemUI/src/com/android/systemui/qs/composefragment/VolumeSlider.kt
+
+diff --git a/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/BrightnessSlider.kt b/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/BrightnessSlider.kt
+index 9f143740c..bdc43e922 100644
+--- a/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/BrightnessSlider.kt
++++ b/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/BrightnessSlider.kt
+@@ -142,6 +142,7 @@ fun BrightnessSlider(
+     showToast: () -> Unit = {},
+     hapticsViewModelFactory: SliderHapticsViewModel.Factory,
+     dimensions: BrightnessSliderDimensions = BrightnessSliderDimensions.Default,
++    showAutoBrightnessButton: Boolean = true,
+ ) {
+     var value by remember(gammaValue) { mutableIntStateOf(gammaValue) }
+     val animatedValue by
+@@ -370,7 +371,7 @@ fun BrightnessSlider(
+         },
+     )
+ 
+-        if (hasAutoBrightness && showAutoBrightness) {
++        if (showAutoBrightnessButton && hasAutoBrightness && showAutoBrightness) {
+             Spacer(modifier = Modifier.width(10.dp))
+             drawAutoBrightnessButton(autoMode = autoMode, onIconClick = onIconClick)
+         }
+@@ -459,6 +460,7 @@ fun BrightnessSliderContainer(
+     modifier: Modifier = Modifier,
+     containerColors: ContainerColors,
+     dimensions: BrightnessSliderDimensions = BrightnessSliderDimensions.Default,
++    showAutoBrightnessButton: Boolean = true,
+ ) {
+     val gamma = viewModel.currentBrightness.value
+     if (gamma == BrightnessSliderViewModel.initialValue.value) { // Ignore initial negative value.
+@@ -554,6 +556,7 @@ fun BrightnessSliderContainer(
+                 )
+             },
+             dimensions = dimensions,
++            showAutoBrightnessButton = showAutoBrightnessButton,
+         )
+     }
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+index f7655dcf3..5e055ed41 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.offset
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.requiredHeightIn
+ import androidx.compose.foundation.layout.systemBars
++import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.layout.windowInsetsBottomHeight
+ import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material3.MaterialTheme
+@@ -996,16 +997,33 @@ constructor(
+             )
+         ) {
+             AlwaysDarkMode {
+-                BrightnessSliderContainer(
+-                    viewModel =
+-                        viewModel.containerViewModel.brightnessSliderViewModel,
+-                    containerColors =
+-                        ContainerColors(
+-                            Color.Transparent,
+-                            ContainerColors.defaultContainerColor,
+-                        ),
++                Row(
++                    verticalAlignment = Alignment.CenterVertically,
+                     modifier = Modifier.fillMaxWidth(),
+-                )
++                ) {
++                    if (viewModel.isVolumeSliderMode) {
++                        VolumeSlider(modifier = Modifier.weight(1f))
++                    } else {
++                        BrightnessSliderContainer(
++                            viewModel =
++                                viewModel.containerViewModel.brightnessSliderViewModel,
++                            containerColors =
++                                ContainerColors(
++                                    Color.Transparent,
++                                    ContainerColors.defaultContainerColor,
++                                ),
++                            modifier = Modifier.weight(1f),
++                            showAutoBrightnessButton = false,
++                        )
++                    }
++                    Spacer(modifier = Modifier.width(10.dp))
++                    ModeSwitchButton(
++                        volumeMode = viewModel.isVolumeSliderMode,
++                        onToggle = {
++                            viewModel.isVolumeSliderMode = !viewModel.isVolumeSliderMode
++                        },
++                    )
++                }
+             }
+         }
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/VolumeSlider.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/VolumeSlider.kt
+new file mode 100644
+index 000000000..bb072dba6
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/VolumeSlider.kt
+@@ -0,0 +1,140 @@
++/*
++ * Copyright (C) 2026 The LineageOS Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.qs.composefragment
++
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.media.AudioManager
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.material3.Icon
++import androidx.compose.material3.IconButton
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Slider
++import androidx.compose.material3.SliderDefaults
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.painterResource
++import androidx.compose.ui.unit.dp
++import com.android.compose.theme.PanelDesign
++import com.android.systemui.res.R
++import kotlin.math.roundToInt
++
++@Composable
++fun VolumeSlider(modifier: Modifier = Modifier) {
++    val context = LocalContext.current
++    val audioManager = remember { context.getSystemService(AudioManager::class.java) }
++    val maxVolume = remember { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }
++    var volume by
++        remember { mutableIntStateOf(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)) }
++    var muted by remember { mutableStateOf(audioManager.isStreamMute(AudioManager.STREAM_MUSIC)) }
++
++    DisposableEffect(context, audioManager) {
++        val receiver =
++            object : BroadcastReceiver() {
++                override fun onReceive(context: Context, intent: Intent) {
++                    volume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
++                    muted = audioManager.isStreamMute(AudioManager.STREAM_MUSIC)
++                }
++            }
++        val filter =
++            IntentFilter().apply {
++                addAction(AudioManager.VOLUME_CHANGED_ACTION)
++                addAction(AudioManager.STREAM_MUTE_CHANGED_ACTION)
++            }
++        context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
++        onDispose { context.unregisterReceiver(receiver) }
++    }
++
++    val percent = if (maxVolume > 0) (volume * 100f / maxVolume).roundToInt() else 0
++
++    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
++        Icon(
++            painter =
++                painterResource(
++                    if (muted) R.drawable.ic_volume_media_mute else R.drawable.ic_volume_media
++                ),
++            contentDescription = null,
++            tint = MaterialTheme.colorScheme.onSurface,
++        )
++        Slider(
++            value = volume.toFloat(),
++            valueRange = 0f..maxVolume.toFloat(),
++            onValueChange = {
++                val newVolume = it.roundToInt()
++                volume = newVolume
++                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVolume, 0)
++            },
++            colors =
++                SliderDefaults.colors(inactiveTrackColor = PanelDesign.sliderTrack),
++            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
++        )
++        Text(
++            text = "$percent%",
++            color = PanelDesign.volumePercent,
++            style = MaterialTheme.typography.labelLarge,
++            modifier =
++                Modifier.clickable {
++                    audioManager.adjustStreamVolume(
++                        AudioManager.STREAM_MUSIC,
++                        if (muted) AudioManager.ADJUST_UNMUTE else AudioManager.ADJUST_MUTE,
++                        0,
++                    )
++                }
++        )
++    }
++}
++
++@Composable
++fun ModeSwitchButton(
++    volumeMode: Boolean,
++    onToggle: () -> Unit,
++) {
++    val iconRes =
++        if (volumeMode) {
++            R.drawable.ic_qs_brightness_auto_off
++        } else {
++            R.drawable.ic_volume_media
++        }
++    IconButton(
++        onClick = onToggle,
++        modifier =
++            Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
++    ) {
++        Icon(
++            painter = painterResource(iconRes),
++            contentDescription = null,
++            tint = MaterialTheme.colorScheme.onPrimary,
++        )
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
+index 09eb89dcf..9eaf6d120 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/viewmodel/QSFragmentComposeViewModel.kt
+@@ -150,6 +150,8 @@ constructor(
+ 
+     var isQsExpanded by mutableStateOf(false)
+ 
++    var isVolumeSliderMode by mutableStateOf(false)
++
+     var isQsVisible by mutableStateOf(false)
+ 
+     val isQsVisibleAndAnyShadeExpanded: Boolean
+-- 
+2.43.0
+
