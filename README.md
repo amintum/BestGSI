@@ -8,6 +8,8 @@
 
 A custom Android 17 (arm64-ab) GSI built for everyday use: a redesigned one-panel Quick Settings and shade, the Launcher-BestGSI home screen, a duress wipe, a debloated app set, and fixes for common GSI boot problems.
 
+[Screenshots](#screenshots)
+
 ## Features
 
 ### One-panel Quick Settings and shade
@@ -40,8 +42,17 @@ A custom Android 17 (arm64-ab) GSI built for everyday use: a redesigned one-pane
 Tested booting on a MediaTek MT8768 (kernel 4.19) and a MediaTek MT6768 (kernel 4.14). Probably boots on other devices with newer kernels too.
 
 ## Repository layout
-- `patches/` — the full patch set: `trebledroid/`, `trebledroid-staging/` and `personal/`, applied with `patches/apply-patches.sh`. `patches/mapping.csv` lists every patch with its author, origin and status.
-- `bestgsi-patches/` — BestGSI's own patches only, one folder per source tree, plus the boot animation, MTK connsys rc and TuffBrowser.
+- `patches/` — all patches at one place: `trebledroid/`, `trebledroid-staging/` and `personal/`, applied with `patches/apply-patches.sh`. `patches/mapping.csv` lists every patch with its author, origin and status.
+- `bestgsi-patches/` — BestGSI's own patches only, plus the boot animation and MTK connsys rc.
+
+## Screenshots
+
+| | |
+|---|---|
+| <img src="screenshots/launcher-home.jpg" width="300"><br>Launcher-BestGSI — Christmas theme | <img src="screenshots/launcher-widgets.png" width="300"><br>Launcher-BestGSI — widgets |
+| <img src="screenshots/launcher-monochrome.png" width="300"><br>Launcher-BestGSI — monochrome widgets | <img src="screenshots/app-drawer.png" width="300"><br>App drawer |
+| <img src="screenshots/quick-settings-brightness.png" width="300"><br>Quick Settings — brightness slider | <img src="screenshots/quick-settings-volume.png" width="300"><br>Quick Settings — volume slider |
+| <img src="screenshots/lock-screen.png" width="300"><br>Lock screen | <img src="screenshots/about-device.png" width="300"><br>About device |
 
 ## Credits
 
